@@ -1,0 +1,2 @@
+# Never upload local secrets
+.env*

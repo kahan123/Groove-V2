@@ -1,0 +1,138 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/downloads/Groove-Setup-v5.0.1.exe",
+      "destination": "/downloads/Groove-Setup-v5.0.2.exe",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-v5.0.1-release.apk",
+      "destination": "/downloads/Groove-v5.0.2-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-Setup-v4.5.0.exe",
+      "destination": "/downloads/Groove-Setup-v5.0.2.exe",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-v4.5.0-release.apk",
+      "destination": "/downloads/Groove-v5.0.2-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-Setup-v4.4.0.exe",
+      "destination": "/downloads/Groove-Setup-v5.0.2.exe",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-v4.4.0-release.apk",
+      "destination": "/downloads/Groove-v5.0.2-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-v4.0.5-release.apk",
+      "destination": "/downloads/Groove-v5.0.2-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-v4.1.0-release.apk",
+      "destination": "/downloads/Groove-v5.0.2-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-v4.2.0-release.apk",
+      "destination": "/downloads/Groove-v5.0.2-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-v4.3.0-release.apk",
+      "destination": "/downloads/Groove-v5.0.2-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/latest.apk",
+      "destination": "/downloads/Groove-v5.0.2-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/latest.exe",
+      "destination": "/downloads/Groove-Setup-v5.0.2.exe",
+      "permanent": false
+    },
+    {
+      "source": "/player",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/player/:path*",
+      "destination": "/",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/(.*)\\.apk",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/vnd.android.package-archive"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, max-age=0"
+        }
+      ]
+    },
+    {
+      "source": "/api/version",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, max-age=0"
+        },
+        {
+          "key": "CDN-Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Vercel-CDN-Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/version",
+      "destination": "/version.json"
+    }
+  ]
+}

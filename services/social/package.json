@@ -1,0 +1,15 @@
+{
+  "name": "groove-social-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Groove friends, profiles, messages and notifications. Reached through groove-v3-api (the main API) by rewrites.",
+  "scripts": {
+    "sync": "node ../../backend/scripts/sync-services.mjs",
+    "check": "npm run sync && node --check api/friends.js && node --check api/profile.js && node --check api/messages.js && node --check api/notifications.js && node --check api/artists.js && node --check api/hooks.js && node --check api/community.js",
+    "test": "npm run sync && node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "mongodb": "^7.10.1"
+  }
+}

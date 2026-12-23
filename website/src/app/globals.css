@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Groove, Water: the same surface as the apps. Words float; the liquids are drawn behind them. */
+@font-face { font-family: 'Anek Latin'; src: url('/fonts/anek_latin.woff2') format('woff2'); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; }
+:root { color-scheme: dark; --ground: #05060a; --ink: #fff; --ink-2: rgba(255, 255, 255, .74); --on-milk: #0a0d16; --deep: rgba(6, 9, 17, .84); --line: rgba(255, 255, 255, .16); }
+:root[data-theme='light'] { color-scheme: light; --ground: #a9dbe8; --ink: #04202e; --ink-2: rgba(4, 32, 46, .82); --on-milk: #fff; --deep: rgba(222, 244, 249, .9); --line: rgba(4, 32, 46, .18); }
+html { overflow-x: clip; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: 'Anek Latin', 'Nirmala UI', system-ui, sans-serif; font-size: 17px; line-height: 1.35; -webkit-font-smoothing: antialiased; }
+.hk { font-weight: 700; letter-spacing: -.028em; font-stretch: 88%; line-height: .98; }
+.ink2 { color: var(--ink-2); }
+.tnum { font-variant-numeric: tabular-nums; }
+.liquid { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.phone { background: var(--deep); box-shadow: 0 0 0 2px var(--line), 0 0 0 11px rgba(0, 0, 0, .55), 0 0 0 12px var(--line), 0 60px 120px -40px rgba(0, 0, 0, .8); }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 16px; }
+/* The written pages. */
+.satin { background: none; }
+.legal h2 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 2em 0 .4em; }
+.legal p, .legal li { font-size: 18px; line-height: 1.5; max-width: 70ch; }
+.legal ul { list-style: disc; margin: .4em 0 0; padding-left: 1.2em; }
+.legal li { margin: .35em 0; }
+.legal a { text-decoration: underline; text-underline-offset: 4px; }
+.mono, .bronze-ink { color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

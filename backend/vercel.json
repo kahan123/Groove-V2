@@ -1,0 +1,41 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/friends",
+      "destination": "https://groove-social-core.vercel.app/api/friends"
+    },
+    {
+      "source": "/api/profile",
+      "destination": "https://groove-social-core.vercel.app/api/profile"
+    },
+    {
+      "source": "/api/messages",
+      "destination": "https://groove-social-core.vercel.app/api/messages"
+    },
+    {
+      "source": "/api/notifications",
+      "destination": "https://groove-social-core.vercel.app/api/notifications"
+    },
+    {
+      "source": "/api/artists",
+      "destination": "https://groove-social-core.vercel.app/api/artists"
+    },
+    {
+      "source": "/api/community",
+      "destination": "https://groove-social-core.vercel.app/api/community"
+    },
+    {
+      "source": "/api/hooks",
+      "destination": "https://groove-social-core.vercel.app/api/hooks"
+    },
+    {
+      "source": "/api/lyrics",
+      "destination": "/api/ai?task=lyrics_offset"
+    },
+    {
+      "source": "/",
+      "destination": "/api/index"
+    }
+  ]
+}

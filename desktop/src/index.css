@@ -1,0 +1,1655 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------------------------
+ * Groove design system (desktop), Porcelain & Red.
+ * Three materials and one light. Porcelain, glazed: whatever is selected. Red lacquer, wet: the one
+ * main action. Smoked glass: everything that holds something, thin enough that the light behind the
+ * page (ui/stagelight.tsx, the colour of the cover you're on) comes through it.
+ * Dark is the default; Light is the daylight finish.
+ * ------------------------------------------------------------------------------------------- */
+
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --catch: 0.13;
+  --rim: rgba(255, 246, 240, 0.75);
+  --ground: #000000;
+  --ground-deep: #000000;
+  /* Glass, from its lit top edge down. */
+  --glass-a: rgba(255, 255, 255, 0.105);
+  --glass-b: rgba(255, 255, 255, 0.045);
+  --hair: rgba(255, 255, 255, 0.075);
+  --hair-top: rgba(255, 255, 255, 0.17);
+  --quiet: rgba(255, 255, 255, 0.085);
+  --quiet-over: rgba(255, 255, 255, 0.15);
+  --bar-fill: rgba(17, 17, 19, 0.58);
+  --sheet: rgba(27, 27, 30, 0.82);
+  /* Opaque sheets. */
+  --satin-top: #242427;
+  --satin-bot: #17171a;
+  --bar-top: #141416;
+  --bar-bot: #0d0d0f;
+  --cream-top: #2a2a2d;
+  --cream-bot: #202023;
+  --well: rgba(0, 0, 0, 0.36);
+  --well-shade: rgba(0, 0, 0, 0.42);
+  --well-light: rgba(255, 255, 255, 0.075);
+  --ink: #f7f6f4;
+  --ink-2: rgba(247, 246, 244, 0.64);
+  --ink-3: rgba(247, 246, 244, 0.42);
+  --mocha-top: #ffffff;
+  --mocha: #f4f2ed;
+  --mocha-bot: #dedbd3;
+  --on-mocha: #101012;
+  --mocha-rim: #ffffff;
+  --mocha-shade: rgba(60, 40, 25, 0.16);
+  --mocha-drop: rgba(255, 250, 244, 0.26);
+  --bronze-top: #ef4a3a;
+  --bronze: #c3231a;
+  --bronze-bot: #8f130c;
+  --on-bronze: #ffffff;
+  --bronze-ink: #ff6b5c;
+  --bronze-drop: rgba(214, 40, 28, 0.55);
+  --mist: rgba(255, 84, 66, 0.16);
+  --mist-ink: #ff8a7d;
+  --sage: #5fd58a;
+  --alert: #ff6b5c;
+  --rim-light: rgba(255, 255, 255, 0.12);
+  --rim-shade: rgba(0, 0, 0, 0.22);
+  --drop: rgba(0, 0, 0, 0.75);
+  --contact: rgba(0, 0, 0, 0.35);
+  --divider: rgba(255, 255, 255, 0.085);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --glow-alpha: 0.3;
+  --grain: 0.32;
+  --tex-ground: linear-gradient(transparent, transparent);
+  --tex-card: linear-gradient(transparent, transparent);
+  --tex-art: linear-gradient(transparent, transparent);
+  --tex-button: linear-gradient(transparent, transparent);
+  --tex-bar: none 0 0 / 220px 220px repeat;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --catch: 0.85;
+  --rim: rgba(255, 255, 255, 1);
+  --ground: #f3f2ef;
+  --ground-deep: #e9e8e4;
+  --glass-a: rgba(255, 255, 255, 0.9);
+  --glass-b: rgba(255, 255, 255, 0.66);
+  --hair: rgba(30, 24, 20, 0.06);
+  --hair-top: rgba(255, 255, 255, 1);
+  --quiet: rgba(255, 255, 255, 0.82);
+  --quiet-over: rgba(255, 255, 255, 1);
+  --bar-fill: rgba(255, 255, 255, 0.68);
+  --sheet: rgba(255, 255, 255, 0.9);
+  --satin-top: #ffffff;
+  --satin-bot: #fafaf8;
+  --bar-top: #ffffff;
+  --bar-bot: #fafaf8;
+  --cream-top: #ffffff;
+  --cream-bot: #fcfcfb;
+  --well: rgba(40, 32, 26, 0.075);
+  --well-shade: rgba(30, 24, 20, 0.1);
+  --well-light: rgba(255, 255, 255, 0.7);
+  --ink: #131214;
+  --ink-2: rgba(19, 18, 20, 0.66);
+  --ink-3: rgba(19, 18, 20, 0.46);
+  --mocha-top: #3a393c;
+  --mocha: #1a191b;
+  --mocha-bot: #0e0d0f;
+  --on-mocha: #faf8f4;
+  --mocha-rim: rgba(255, 255, 255, 0.34);
+  --mocha-shade: rgba(0, 0, 0, 0.4);
+  --mocha-drop: rgba(20, 18, 16, 0.38);
+  --bronze-top: #f4604f;
+  --bronze: #d52c20;
+  --bronze-bot: #b01c12;
+  --on-bronze: #ffffff;
+  --bronze-ink: #c7261a;
+  --bronze-drop: rgba(200, 40, 28, 0.42);
+  --mist: rgba(213, 44, 32, 0.11);
+  --mist-ink: #b81f14;
+  --sage: #1f8a4a;
+  --alert: #b3261b;
+  --rim-light: rgba(255, 255, 255, 0.95);
+  --rim-shade: rgba(30, 24, 20, 0.05);
+  --drop: rgba(50, 38, 28, 0.3);
+  --contact: rgba(50, 38, 28, 0.07);
+  --divider: rgba(30, 24, 20, 0.09);
+  --scrim: rgba(40, 34, 30, 0.38);
+  --glow-alpha: 0.2;
+  --grain: 0;
+  --tex-ground: linear-gradient(transparent, transparent);
+  --tex-card: linear-gradient(transparent, transparent);
+  --tex-art: linear-gradient(transparent, transparent);
+  --tex-button: linear-gradient(transparent, transparent);
+  --tex-bar: linear-gradient(transparent, transparent);
+}
+
+:root {
+  /* A real spring (one small overshoot), sampled. */
+  --spring: linear(0, 0.021 2%, 0.083 4.2%, 0.33 9.6%, 0.6 15.4%, 0.79 20.4%, 0.92 25.6%, 0.99 30.6%, 1.022 36%, 1.029 41%, 1.021 48%, 1.008 57%, 1.001 66%, 0.999 76%, 1);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  transition: background-color 0.5s ease, color 0.3s ease;
+  user-select: none;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+input,
+textarea {
+  user-select: text;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-3);
+}
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+button:disabled {
+  cursor: default;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--bronze-ink);
+  outline-offset: 2px;
+}
+input,
+textarea {
+  outline: none;
+}
+label.well:focus-within,
+textarea.well:focus {
+  outline: 1.5px solid color-mix(in srgb, var(--bronze-ink) 65%, transparent);
+  outline-offset: 2px;
+}
+img {
+  -webkit-user-drag: none;
+}
+
+.i {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+  display: block;
+}
+
+/* --------------------------------------------------------------------------------- materials */
+/* Smoked glass: cards and content. The light behind the page is already soft, so it needs no blur. */
+.satin {
+  background: radial-gradient(340px circle at var(--lx) var(--ly), rgba(255, 246, 238, calc(var(--lit) * var(--catch))), transparent 72%), linear-gradient(168deg, var(--glass-a), var(--glass-b) 58%);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--hair-top), 0 28px 54px -34px var(--drop), 0 2px 10px -4px var(--contact);
+}
+/* Things that open over content: the same glass, thicker. */
+.satin.pop-in,
+.satin.sheet-in {
+  background: radial-gradient(340px circle at var(--lx) var(--ly), rgba(255, 246, 238, calc(var(--lit) * var(--catch))), transparent 72%), var(--sheet) !important;
+  -webkit-backdrop-filter: blur(44px) saturate(1.7);
+  backdrop-filter: blur(44px) saturate(1.7);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--hair-top), 0 50px 90px -30px var(--drop), 0 12px 30px -12px var(--drop);
+}
+/* Floating bars: the player bar, the sidebar, panels. */
+.bar {
+  background: radial-gradient(340px circle at var(--lx) var(--ly), rgba(255, 246, 238, calc(var(--lit) * var(--catch))), transparent 72%), var(--bar-fill);
+  -webkit-backdrop-filter: blur(38px) saturate(1.8);
+  backdrop-filter: blur(38px) saturate(1.8);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--hair-top), 0 30px 60px -28px var(--drop);
+}
+.bar-solid {
+  background: radial-gradient(340px circle at var(--lx) var(--ly), rgba(255, 246, 238, calc(var(--lit) * var(--catch))), transparent 72%), var(--sheet);
+  -webkit-backdrop-filter: blur(44px) saturate(1.7);
+  backdrop-filter: blur(44px) saturate(1.7);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--hair-top), 0 50px 90px -30px var(--drop);
+}
+/* Quiet buttons, chips, tabs. */
+.cream {
+  background: radial-gradient(340px circle at var(--lx) var(--ly), rgba(255, 246, 238, calc(var(--lit) * 0.2)), transparent 72%), var(--quiet);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--hair-top), 0 8px 18px -14px var(--drop);
+}
+.cream:hover {
+  background: radial-gradient(340px circle at var(--lx) var(--ly), rgba(255, 246, 238, calc(var(--lit) * 0.2)), transparent 72%), var(--quiet-over);
+}
+.well {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--well-light), inset 0 2px 7px var(--well-shade);
+}
+/* Red lacquer: the one main action. Wet on top, deep at the foot, and it glows on what's under it. */
+.bronze {
+  background:
+    radial-gradient(120px circle at var(--lx) var(--ly), rgba(255, 255, 255, calc(var(--lit) * 0.3)), transparent 70%),
+    radial-gradient(130% 78% at 50% -14%, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.05) 58%, transparent 60%),
+    linear-gradient(180deg, var(--bronze-top), var(--bronze) 52%, var(--bronze-bot));
+  color: var(--on-bronze);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -7px 14px rgba(70, 0, 0, 0.32), inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 14px 30px -12px var(--bronze-drop), 0 2px 5px var(--contact);
+}
+/* Glazed porcelain: whatever is selected. */
+.mocha {
+  background:
+    radial-gradient(120% 74% at 50% -10%, var(--mocha-rim), transparent 62%),
+    linear-gradient(180deg, var(--mocha-top), var(--mocha) 46%, var(--mocha-bot));
+  color: var(--on-mocha);
+  box-shadow: inset 0 1px 0 var(--mocha-rim), inset 0 -6px 11px var(--mocha-shade), 0 10px 30px -12px var(--mocha-drop), 0 2px 6px var(--contact);
+}
+.mist {
+  background: var(--mist);
+  color: var(--mist-ink);
+}
+/* A cover: a hairline of light round its edge, and the lamp's shine across it. */
+.art-tex {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  --lx: inherit;
+  --ly: inherit;
+  --lit: inherit;
+  background: radial-gradient(260px circle at var(--lx) var(--ly), rgba(255, 255, 255, calc(var(--lit) * 0.24)), transparent 66%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------------------------- type */
+.mono {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hk {
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+.ink {
+  color: var(--ink);
+}
+.ink2 {
+  color: var(--ink-2);
+}
+.ink3 {
+  color: var(--ink-3);
+}
+.bronze-ink {
+  color: var(--bronze-ink);
+}
+.truncate1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clamp2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------------------- interaction */
+/* Clay squash: presses down and widens, then springs back with a tiny overshoot. */
+.press {
+  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, filter 0.2s ease;
+  will-change: transform;
+}
+.press:hover {
+  filter: brightness(1.08);
+}
+.press:active {
+  transform: scale(1.03, 0.93);
+  transition-duration: 0.08s;
+}
+.press-soft {
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+}
+.press-soft:active {
+  transform: scale(0.98);
+  transition-duration: 0.08s;
+}
+.hover-row {
+  border-radius: 14px;
+  transition: background-color 0.18s ease;
+}
+.hover-row:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.lift {
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lift:hover {
+  transform: translateY(-3px);
+}
+.drag-region {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------------- scrollbars */
+.scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent;
+}
+.scroll::-webkit-scrollbar {
+  width: 10px;
+}
+.scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.hscroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hscroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------------- motion */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.965);
+  }
+}
+.rise {
+  animation: rise 0.85s var(--spring) backwards;
+  animation-delay: calc(var(--i, 0) * 34ms);
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: fadeIn 0.3s ease both;
+}
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    transform: none;
+  }
+}
+.pop-in {
+  animation: popIn 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes eqb {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.5px;
+}
+.eq span {
+  display: block;
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: eqb 0.9s ease-in-out infinite;
+}
+.eq span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.eq span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+.eq.paused span {
+  animation-play-state: paused;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes sonar {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--sage) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+.sonar {
+  animation: sonar 1.8s ease-out infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+/* Loading placeholders shaped like what's coming. One light band sweeps across the whole window
+   (the gradient is fixed to the window, so every bone shows its slice of the same sweep), the
+   bones breathe gently, and they fade in only after a blink so fast loads never flash. */
+@keyframes sk-sweep {
+  from {
+    background-position: 120vw 0;
+  }
+  to {
+    background-position: -120vw 0;
+  }
+}
+@keyframes sk-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+@keyframes sk-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--ink) 7%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--rim-light) 22%, transparent);
+  animation: sk-breathe 2.2s ease-in-out infinite;
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    104deg,
+    transparent 38%,
+    color-mix(in srgb, var(--bronze) 7%, transparent) 45%,
+    color-mix(in srgb, var(--ink) 11%, transparent) 50%,
+    color-mix(in srgb, var(--bronze) 7%, transparent) 55%,
+    transparent 62%
+  );
+  background-size: 240vw 100vh;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  animation: sk-sweep 1.8s linear infinite;
+}
+.sk-group {
+  animation: sk-in 0.32s ease 0.09s both;
+}
+.sk-dark .skeleton {
+  background-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.sk-dark .skeleton::after {
+  background-image: linear-gradient(104deg, transparent 38%, rgba(255, 255, 255, 0.05) 45%, rgba(255, 255, 255, 0.13) 50%, rgba(255, 255, 255, 0.05) 55%, transparent 62%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeleton::after,
+  .sk-group {
+    animation: none;
+  }
+}
+@keyframes drift1 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(8%, 6%) scale(1.12);
+  }
+  66% {
+    transform: translate(-6%, 10%) scale(0.92);
+  }
+}
+@keyframes drift2 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-10%, -8%) scale(1.18);
+  }
+}
+.kiln {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  z-index: 0;
+}
+.kiln > i {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: var(--glow-alpha);
+  transition: background-color 1.2s ease, opacity 0.6s ease;
+}
+.kiln > i:nth-child(1) {
+  width: 46%;
+  height: 46%;
+  left: 8%;
+  top: 4%;
+  animation: drift1 26s ease-in-out infinite;
+}
+.kiln > i:nth-child(2) {
+  width: 38%;
+  height: 38%;
+  right: 6%;
+  top: 22%;
+  animation: drift2 31s ease-in-out infinite;
+}
+.kiln > i:nth-child(3) {
+  width: 42%;
+  height: 42%;
+  left: 30%;
+  bottom: 0;
+  animation: drift1 37s ease-in-out infinite reverse;
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+}
+.toast-in {
+  animation: toastIn 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+}
+@keyframes letter {
+  from {
+    opacity: 0;
+    transform: translateY(0.55em) rotateX(-70deg);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.kinetic > span {
+  display: inline-block;
+  animation: letter 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+  animation-delay: calc(var(--i) * 22ms);
+  white-space: pre;
+}
+@keyframes heartBurst {
+  0% {
+    transform: translate(-50%, -50%) scale(0.2);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
+    opacity: 0;
+  }
+}
+.burst-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: heartBurst 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes heartPop {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.7);
+  }
+  65% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.heart-pop {
+  animation: heartPop 0.5s cubic-bezier(0.3, 0.9, 0.3, 1.3);
+}
+@keyframes crumple {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-14deg) scale(0.9);
+  }
+  45% {
+    transform: rotate(10deg) scale(0.95);
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+}
+.crumple {
+  animation: crumple 0.5s ease;
+}
+@keyframes vinylSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes floatUp {
+  0% {
+    transform: translate(-50%, 0) scale(0.4);
+    opacity: 0;
+  }
+  12% {
+    transform: translate(-50%, -30px) scale(1.3);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), -420px) scale(0.9) rotate(var(--rot));
+    opacity: 0;
+  }
+}
+.float-emoji {
+  position: absolute;
+  bottom: 120px;
+  left: 50%;
+  font-size: 34px;
+  pointer-events: none;
+  animation: floatUp 1.8s ease-out forwards;
+}
+@keyframes sheetIn {
+  from {
+    transform: translateY(40px) scale(0.96);
+    opacity: 0;
+  }
+}
+.sheet-in {
+  animation: sheetIn 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
+}
+@keyframes panelIn {
+  from {
+    transform: translateX(30px);
+    opacity: 0;
+  }
+}
+.panel-in {
+  animation: panelIn 0.4s cubic-bezier(0.2, 0.9, 0.25, 1.05) both;
+}
+@keyframes playerIn {
+  from {
+    transform: translateY(6%) scale(0.97);
+    opacity: 0;
+  }
+}
+.player-in {
+  animation: playerIn 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.05) both;
+}
+@keyframes dealIn {
+  from {
+    transform: translateX(calc(var(--dir, 1) * 46%)) rotate(calc(var(--dir, 1) * 8deg)) scale(0.9);
+    opacity: 0;
+  }
+}
+.deal-in {
+  animation: dealIn 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@keyframes typingDot {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0.45; }
+  40% { transform: scale(1); opacity: 1; }
+}
+
+/* The guided tour: a spotlight on what to click, with a ring that pulses out of it. */
+.tour-hole {
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.72);
+  outline: 2px solid var(--bronze);
+  outline-offset: 0;
+  transition:
+    left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 0.45s;
+}
+.tour-hole::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--bronze);
+  animation: tourRing 1.5s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+@keyframes tourRing {
+  from {
+    inset: 0;
+    opacity: 0.9;
+  }
+  to {
+    inset: -14px;
+    opacity: 0;
+  }
+}
+@keyframes tourCard {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tourPop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tourLogo {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-24deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* Groove AI thinking: a little level meter. */
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  flex: none;
+}
+.eq-bars span {
+  flex: 1;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--bronze);
+  transform-origin: bottom;
+  animation: eqBounce 0.9s ease-in-out infinite;
+}
+.eq-bars span:nth-child(1) {
+  animation-duration: 0.82s;
+  animation-delay: -0.3s;
+}
+.eq-bars span:nth-child(2) {
+  animation-duration: 1.05s;
+  animation-delay: -0.6s;
+}
+.eq-bars span:nth-child(3) {
+  animation-duration: 0.74s;
+  animation-delay: -0.1s;
+}
+.eq-bars span:nth-child(4) {
+  animation-duration: 0.96s;
+  animation-delay: -0.45s;
+}
+.eq-bars span:nth-child(5) {
+  animation-duration: 0.88s;
+  animation-delay: -0.7s;
+}
+@keyframes eqBounce {
+  0%,
+  100% {
+    transform: scaleY(0.22);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes capIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.stream-caret {
+  margin-left: 2px;
+  color: var(--bronze);
+  animation: caretBlink 1s steps(2, start) infinite;
+}
+@keyframes caretBlink {
+  to {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq-bars span,
+  .stream-caret {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------ flight */
+/* Pages: the cover you tapped flies to its place on the next page; the rest gives way. */
+::view-transition-old(root) {
+  animation: vtOut 0.14s linear both;
+}
+::view-transition-new(root) {
+  animation: vtIn 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
+}
+@keyframes vtOut {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vtIn {
+  from {
+    opacity: 0;
+  }
+}
+::view-transition-group(cover) {
+  z-index: 5;
+  animation-duration: 0.52s;
+  animation-timing-function: cubic-bezier(0.22, 1.12, 0.3, 1);
+}
+::view-transition-image-pair(cover) {
+  isolation: auto;
+}
+::view-transition-old(cover),
+::view-transition-new(cover) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: normal;
+}
+::view-transition-old(cover) {
+  animation: none;
+}
+::view-transition-new(cover) {
+  animation: vtIn 0.26s linear both;
+}
+.now-bar {
+  view-transition-name: nowbar;
+}
+::view-transition-group(nowbar) {
+  z-index: 4;
+}
+@keyframes askIn {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.975);
+  }
+}
+.ask-in {
+  animation: askIn 0.34s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+.ask-in input {
+  user-select: text;
+}
+
+/* The sung part of a lyric line. --f is set every frame by the player. */
+.sung {
+  background-image: linear-gradient(90deg, var(--ink) var(--f, 0%), color-mix(in srgb, var(--ink) 38%, transparent) calc(var(--f, 0%) + 9%));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ------------------------------------------------------------------------------------ the lamp */
+/* The pointer carries a small light (ui/touch.ts sets these on whatever is near it). */
+@property --lx {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: -999px;
+}
+@property --ly {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: -999px;
+}
+@property --lit {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+:where(.satin, .cream, .bar, .bar-solid, .mocha, .bronze) {
+  position: relative;
+}
+/* The edge catches it first. */
+:is(.satin, .cream, .bar, .bar-solid)::after {
+  --lx: inherit;
+  --ly: inherit;
+  --lit: inherit;
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(210px circle at var(--lx) var(--ly), var(--rim), transparent 74%);
+  opacity: var(--lit);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* A cover's own colours, thrown on whatever is behind it. */
+.cast {
+  position: absolute;
+  inset: 6% 4% -9%;
+  border-radius: 24px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(30px) saturate(1.7);
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.86);
+  transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.22, 1.2, 0.36, 1), visibility 0s 0.45s;
+  pointer-events: none;
+}
+.group:hover > .cast-host > .cast,
+.cast.on {
+  opacity: 0.62;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.3s ease, transform 0.6s cubic-bezier(0.22, 1.2, 0.36, 1), visibility 0s;
+}
+.cast.on {
+  inset: 8% 5% -10%;
+  filter: blur(56px) saturate(1.7);
+  opacity: 0.55;
+}
+[data-tilt] {
+  will-change: transform;
+}
+
+/* ------------------------------------------------------------------------------------ records */
+.record {
+  position: relative;
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 18px 34px -18px rgba(0, 0, 0, 0.9), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.record-grooves {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 34%, rgba(0, 0, 0, 0.28) 34.5% 36%, transparent 36.5%),
+    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.055) 0 0.7px, transparent 0.7px 3px),
+    var(--disc);
+}
+.record-grooves.on {
+  animation: vinylSpin 2.4s linear infinite;
+}
+/* The shine stays put while the record turns under it, the way it does on a real one. */
+.record-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from -48deg, transparent 0 4%, rgba(255, 255, 255, 0.2) 9%, transparent 15% 51%, rgba(255, 255, 255, 0.13) 58%, transparent 65%);
+  mask: radial-gradient(circle, transparent 34%, #000 36%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  pointer-events: none;
+}
+@keyframes likeStamp {
+  0% {
+    transform: scale(0.2) rotate(-18deg);
+    opacity: 0;
+  }
+  28% {
+    transform: scale(1.16) rotate(4deg);
+    opacity: 1;
+  }
+  48%,
+  70% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.1) translateY(-26px);
+    opacity: 0;
+  }
+}
+.like-stamp {
+  animation: likeStamp 1s cubic-bezier(0.3, 0.8, 0.3, 1) both;
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.55));
+}
+
+/* ------------------------------------------------------------------------------- player stage */
+.chrome {
+  transition: opacity 0.6s ease;
+}
+.idle {
+  cursor: none;
+}
+.idle .chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+:root:fullscreen header.drag-region {
+  display: none;
+}
+.no-bar {
+  scrollbar-width: none;
+}
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
+/* A break in the words: three rests that fill as it passes. */
+.rests {
+  display: inline-flex;
+  gap: 0.34em;
+  padding: 0.36em 0.1em;
+}
+.rests i {
+  width: 0.36em;
+  height: 0.36em;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+}
+.rests.on i {
+  opacity: calc(0.25 + 0.75 * clamp(0, (var(--n, 0) - var(--from)) * 3.2, 1));
+  transform: scale(calc(0.85 + 0.35 * clamp(0, (var(--n, 0) - var(--from)) * 3.2, 1)));
+}
+.rests i:nth-child(1) {
+  --from: 0;
+}
+.rests i:nth-child(2) {
+  --from: 0.33;
+}
+.rests i:nth-child(3) {
+  --from: 0.66;
+}
+.eq.still span {
+  animation: none;
+}
+@keyframes swapIn {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+.swap-in {
+  animation: swapIn 0.4s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+/* Icons for where you are are filled in, softly. */
+.i.duo {
+  fill: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+/* ------------------------------------------------------------------------------------ opening */
+.logo-live .g {
+  stroke-dasharray: 1;
+  animation: logoDraw 0.9s cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+@keyframes logoDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.logo-live rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logoBar 0.92s ease-in-out 0.5s infinite both;
+}
+.logo-live rect:nth-of-type(2) {
+  animation-delay: 0.64s;
+}
+.logo-live rect:nth-of-type(3) {
+  animation-delay: 0.78s;
+}
+@keyframes logoBar {
+  0%,
+  100% {
+    transform: scaleY(0.42);
+  }
+  45% {
+    transform: scaleY(1.28);
+  }
+}
+.arrive aside > * {
+  animation: arriveSide 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.arrive main {
+  animation: arrivePage 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+.arrive .now-bar {
+  animation: arriveBar 0.9s cubic-bezier(0.2, 1.15, 0.3, 1) 0.45s both;
+}
+@keyframes arriveSide {
+  from {
+    opacity: 0;
+    transform: translateX(-46px);
+  }
+}
+@keyframes arrivePage {
+  from {
+    opacity: 0;
+    transform: translateY(54px);
+  }
+}
+@keyframes arriveBar {
+  from {
+    opacity: 0;
+    transform: translateY(110%);
+  }
+}
+
+/* ------------------------------------------------------------------------------ sleeves, shelves */
+.lead {
+  padding: 26px 34px 26px 26px;
+  gap: clamp(72px, 7.4vw, 118px);
+}
+.lead-wash {
+  position: absolute;
+  inset: -30%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(70px) saturate(1.5);
+  opacity: 0.42;
+  mask: linear-gradient(100deg, #000 22%, transparent 74%);
+  pointer-events: none;
+}
+.lead-sleeve,
+.sleeve {
+  position: relative;
+  flex: none;
+}
+.lead-sleeve {
+  width: clamp(200px, 19vw, 284px);
+  aspect-ratio: 1;
+}
+/* The record waits just inside the sleeve; it slides out when you reach for it, further while it plays. */
+.lead-record,
+.sleeve-record {
+  position: absolute;
+  top: 4%;
+  right: 4%;
+  transition: transform 0.9s cubic-bezier(0.22, 1.15, 0.32, 1);
+  transform: translateX(14%);
+}
+.group:hover > .lead-record,
+.group:hover > .sleeve-record {
+  transform: translateX(24%);
+}
+.on > .lead-record,
+.on > .sleeve-record,
+.on.group:hover > .lead-record,
+.on.group:hover > .sleeve-record {
+  transform: translateX(33%);
+}
+.card-play {
+  position: absolute;
+  right: 11px;
+  bottom: 11px;
+  opacity: 0;
+  transform: translateY(16px) scale(0.7);
+  transition: opacity 0.18s ease, transform 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.group:hover .card-play,
+.card-play:focus-visible,
+.card-play.on {
+  opacity: 1;
+  transform: none;
+}
+.card-play:hover {
+  transform: scale(1.08) !important;
+}
+.card-play:active {
+  transform: scale(0.94) !important;
+  transition-duration: 0.08s;
+}
+/* The heading's arrows sit over the row's top padding. */
+.shelf > :first-child {
+  position: relative;
+  z-index: 1;
+}
+.shelf-row {
+  display: flex;
+  gap: 22px;
+  margin: -44px -8px -56px;
+  padding: 44px 8px 56px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 8px;
+  scrollbar-width: none;
+  mask: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent);
+}
+.shelf-row::-webkit-scrollbar {
+  display: none;
+}
+.shelf-row > * {
+  scroll-snap-align: start;
+}
+.shelf-arrows {
+  opacity: 0.35;
+  transition: opacity 0.25s ease;
+}
+.shelf:hover .shelf-arrows,
+.shelf-arrows:focus-within {
+  opacity: 1;
+}
+.track-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 62px;
+}
+.track-row.here {
+  background: color-mix(in srgb, var(--bronze-ink) 9%, transparent);
+}
+.stick {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-16px) scale(0.985);
+  transition: opacity 0.2s ease, transform 0.45s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+.stick.on {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.genre-record {
+  position: absolute;
+  right: -34px;
+  bottom: -44px;
+  transition: transform 0.9s cubic-bezier(0.22, 1.15, 0.32, 1);
+}
+.genre:hover .genre-record {
+  transform: translate(-18px, -12px) rotate(70deg);
+}
+.knob {
+  box-shadow: inset 1.5px 1.5px 1px var(--rim-light), inset -2px -3px 6px var(--rim-shade), 0 14px 22px -10px var(--drop), 0 2px 5px var(--contact), 0 0 0 5px color-mix(in srgb, var(--well) 70%, transparent);
+}
+
+/* Carved things over the stage light let a little of it in. */
+:root:not([data-theme='light']) .over-light {
+  --well: rgba(0, 0, 0, 0.26);
+}
+
+/* ---------------------------------------------------------------------------------- the island */
+/* Notifications come out of the search pill and go back into it. */
+.island-pill {
+  transition: opacity 0.22s ease, transform 0.5s var(--spring);
+}
+.island-pill.away {
+  opacity: 0;
+  transform: scale(0.94, 0.8);
+  pointer-events: none;
+}
+@keyframes islandIn {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 34% 0 34% round 22px);
+    transform: scale(0.9, 0.82);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 22px);
+    transform: none;
+  }
+}
+.island {
+  animation: islandIn 0.62s var(--spring) both;
+}
+
+/* ---------------------------------------------------------------------------- icons that move */
+/* Each does what the thing itself would do, once, when you reach for it. */
+.i path,
+.i circle,
+.i g,
+.i {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+button:hover .ic-explore path {
+  animation: icSpin 0.9s var(--spring);
+}
+button:hover .ic-refresh,
+button:hover .ic-settings,
+button:hover .ic-vinyl {
+  animation: icSpin 0.95s var(--spring);
+}
+button:hover .ic-repeat {
+  animation: icHalf 0.8s var(--spring);
+}
+button:hover .ic-bolt {
+  animation: icZap 0.42s linear;
+}
+button:hover .ic-library path {
+  animation: icLean 0.7s var(--spring);
+  transform-origin: 50% 90%;
+}
+button:hover .ic-home,
+button:hover .ic-chat,
+button:hover .ic-users,
+button:hover .ic-globe,
+button:hover .ic-folder,
+button:hover .ic-image {
+  animation: icHop 0.62s var(--spring);
+}
+button:hover .ic-download path {
+  animation: icDrop 0.62s var(--spring);
+}
+button:hover .ic-upload path {
+  animation: icHop 0.62s var(--spring);
+}
+button:hover .ic-sparkle {
+  animation: icTwinkle 0.8s var(--spring);
+}
+button:hover .ic-moon {
+  animation: icRock 0.9s var(--spring);
+}
+button:hover .ic-megaphone,
+button:hover .ic-equalizer {
+  animation: icRing 0.7s ease-in-out;
+}
+button:hover .ic-radio {
+  animation: icPing 0.8s var(--spring);
+}
+button:hover .ic-activity path {
+  stroke-dasharray: 46;
+  animation: icTrace 0.8s cubic-bezier(0.5, 0, 0.2, 1);
+}
+button:hover .ic-next,
+button:hover .ic-chevronRight {
+  animation: icNext 0.5s var(--spring);
+}
+button:hover .ic-previous,
+button:hover .ic-chevronLeft {
+  animation: icPrev 0.5s var(--spring);
+}
+button:hover .ic-shuffle path {
+  stroke-dasharray: 60;
+  animation: icShuffle 0.7s cubic-bezier(0.5, 0, 0.2, 1);
+}
+button:hover .ic-add {
+  animation: icQuarter 0.6s var(--spring);
+}
+@keyframes icSpin {
+  from {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes icHalf {
+  from {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(180deg);
+  }
+}
+@keyframes icQuarter {
+  from {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(90deg);
+  }
+}
+@keyframes icZap {
+  0%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+  18% {
+    transform: translate(1px, -2px) scale(1.14);
+    opacity: 0.35;
+  }
+  34% {
+    transform: translate(-1px, 0) scale(1.05);
+    opacity: 1;
+  }
+  52% {
+    opacity: 0.45;
+  }
+  66% {
+    opacity: 1;
+  }
+}
+@keyframes icLean {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: skewX(-11deg);
+  }
+}
+@keyframes icHop {
+  0%,
+  100% {
+    transform: none;
+  }
+  26% {
+    transform: translateY(-3px) scale(1.06, 0.97);
+  }
+}
+@keyframes icDrop {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(2.5px);
+  }
+}
+@keyframes icTwinkle {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: scale(1.22) rotate(24deg);
+  }
+}
+@keyframes icRock {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: rotate(-24deg);
+  }
+}
+@keyframes icRing {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: rotate(-13deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  70% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes icPing {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: scale(0.8);
+  }
+}
+@keyframes icTrace {
+  from {
+    stroke-dashoffset: 46;
+  }
+}
+@keyframes icShuffle {
+  from {
+    stroke-dashoffset: 60;
+  }
+}
+@keyframes icNext {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateX(3px);
+  }
+}
+@keyframes icPrev {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateX(-3px);
+  }
+}
+
+/* ------------------------------------------------------------------------------------ sliders */
+.glide .glide-track {
+  height: 6px;
+  transition: height 0.4s var(--spring);
+}
+.glide:hover .glide-track,
+.glide.held .glide-track {
+  height: 12px;
+}
+.glide .glide-knob {
+  transform: translate(-50%, -50%) scale(0.45);
+  opacity: 0;
+  transition: transform 0.4s var(--spring), opacity 0.16s ease;
+}
+.glide:hover .glide-knob,
+.glide:focus-visible .glide-knob {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+}
+.glide.held .glide-knob {
+  transform: translate(-50%, -50%) scale(1.22);
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------------------- tied to the scroll */
+/* Covers turn into place as they come off the edge of a shelf; sections settle as they come up. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .shelf-row > * {
+      animation: shelfTurn linear both;
+      animation-timeline: view(inline);
+    }
+    .shelf {
+      animation: settle linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 62%;
+    }
+  }
+}
+@keyframes shelfTurn {
+  0% {
+    transform: perspective(900px) translateX(-10px) rotateY(-32deg) scale(0.84);
+    opacity: 0.2;
+  }
+  13%,
+  87% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(900px) translateX(10px) rotateY(32deg) scale(0.84);
+    opacity: 0.2;
+  }
+}
+@keyframes settle {
+  from {
+    transform: translateY(64px) scale(0.965);
+    opacity: 0.15;
+  }
+}
+main.scroll {
+  mask: linear-gradient(180deg, transparent, #000 22px);
+}

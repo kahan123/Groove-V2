@@ -1,0 +1,14 @@
+{
+  "name": "groove-v3-api",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check lib/db.js lib/auth.js lib/http.js lib/rateLimit.js lib/mailer.js lib/vaultMerge.js api/health.js api/index.js routes/auth/register.js routes/auth/login.js routes/auth/reset.js routes/auth/me.js routes/auth/oauth.js api/auth/[action].js api/sync/state.js api/history.js api/activity.js api/admin.js api/share/playlist.js api/jam.js api/blend.js api/version.js api/ai.js && node --check lib/gemma.js && node --check lib/aiTasks.js && node --check lib/publicPlaylists.js lib/social.js lib/push.js lib/notify.js lib/blendCore.js lib/community.js scripts/sync-services.mjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "mongodb": "^7.10.1",
+    "nodemailer": "^10.6.3"
+  }
+}

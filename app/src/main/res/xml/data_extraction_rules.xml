@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="user_prefs.preferences_pb" />
+        <exclude domain="sharedpref" path="groove_secure_accounts.xml" />
+        <exclude domain="file" path="datastore" />
+        <exclude domain="database" path="groove.db" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="user_prefs.preferences_pb" />
+        <exclude domain="sharedpref" path="groove_secure_accounts.xml" />
+        <exclude domain="file" path="datastore" />
+        <exclude domain="database" path="groove.db" />
+    </device-transfer>
+</data-extraction-rules>

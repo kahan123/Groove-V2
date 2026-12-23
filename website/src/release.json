@@ -1,0 +1,18 @@
+{
+  "version": "5.0.2",
+  "versionCode": 19,
+  "notes": "New Groove servers, streaming Groove AI replies, Hooks with music videos, lyric clips, Community, smoother loading, and a guided tour.",
+  "android": {
+    "url": "/downloads/Groove-v5.0.2-release.apk",
+    "file": "Groove-v5.0.2-release.apk",
+    "sizeMb": 7.0,
+    "sha256": "5b9904e394316ae086be4bac84d5e4982bc3f65bb388042b3cdeb853e2e43e35"
+  },
+  "windows": {
+    "url": "/downloads/Groove-Setup-v5.0.2.exe",
+    "file": "Groove-Setup-v5.0.2.exe",
+    "sizeMb": 84.8,
+    "sha256": "47ff4f8920800fba57120e7a206d3c2b3488170cadcf6505d1edca85abd94060"
+  },
+  "certDigest": "0794f6fd0dcb7555254a22e9ee12b5058e1489f39ff8cb8ee68f551fa92889e2"
+}

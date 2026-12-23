@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Groove Test</string>
+    <string name="widget_default_title">Groove Test</string>
+    <string name="widget_default_subtitle">Studio preview</string>
+</resources>

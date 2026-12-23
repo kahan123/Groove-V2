@@ -1,0 +1,11 @@
+{
+  "platform": "android",
+  "latestVersionCode": 19,
+  "latestVersionName": "5.0.2",
+  "minVersionCode": 19,
+  "minSupportedVersionCode": 19,
+  "websiteUrl": "/",
+  "directApkUrl": "/downloads/Groove-v5.0.2-release.apk",
+  "releaseNotes": "New Groove servers, streaming Groove AI replies, Hooks with music videos, lyric clips, Community, smoother loading, and a guided tour.",
+  "mandatory": true
+}

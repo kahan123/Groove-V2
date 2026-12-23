@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="user_prefs.preferences_pb" />
+    <exclude domain="sharedpref" path="groove_secure_accounts.xml" />
+    <exclude domain="file" path="datastore" />
+    <exclude domain="database" path="groove.db" />
+</full-backup-content>
