@@ -310,6 +310,7 @@ function Maker() {
             <a href="https://kahan-sanghani.me">Portfolio</a>
             <a href="https://github.com/kahan123">GitHub</a>
             <a href="https://www.linkedin.com/in/kahan-sanghani-974388363/">LinkedIn</a>
+            <a href="mailto:krishsangghani@gmail.com">Email</a>
           </p>
         </div>
       </Card>
