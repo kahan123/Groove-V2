@@ -1,11 +1,11 @@
 {
   "platform": "android",
-  "latestVersionCode": 19,
-  "latestVersionName": "5.0.2",
-  "minVersionCode": 19,
-  "minSupportedVersionCode": 19,
+  "latestVersionCode": 23,
+  "latestVersionName": "6.3.0",
+  "minVersionCode": 23,
+  "minSupportedVersionCode": 23,
   "websiteUrl": "/",
-  "directApkUrl": "/downloads/Groove-v5.0.2-release.apk",
-  "releaseNotes": "New Groove servers, streaming Groove AI replies, Hooks with music videos, lyric clips, Community, smoother loading, and a guided tour.",
+  "directApkUrl": "/downloads/Groove-v6.3.0-release.apk",
+  "releaseNotes": "Songs start sooner, pages you’ve seen open at once and also without internet, a new widget, Jam that keeps everyone on the same second, and a whole new look.",
   "mandatory": true
 }

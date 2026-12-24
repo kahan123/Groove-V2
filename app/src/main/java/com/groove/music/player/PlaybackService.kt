@@ -154,6 +154,8 @@ class PlaybackService : MediaLibraryService() {
                 waitingForNetwork = true
                 return
             }
+            // Neither this song nor the next one would work now, so the queue stays where it is.
+            if (!local && streamResolver.resting() != null) return
             if (retriedTrackId != trackId) {
                 retriedTrackId = trackId
                 retries = 0

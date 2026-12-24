@@ -1,0 +1,36 @@
+# Pushing a version tag (v6.3.0) builds the Windows installer here and publishes it with its checksum.
+# The Android app is signed with a key that never leaves the developer's PC, so it is built there.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --win nsis --publish never
+      - name: Checksum
+        shell: bash
+        run: cd release && sha256sum Groove-Setup-*.exe | tee SHA256SUMS.txt
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/Groove-Setup-*.exe release/SHA256SUMS.txt --title "Groove ${GITHUB_REF_NAME#v}" --notes-file ../.github/release-notes.md

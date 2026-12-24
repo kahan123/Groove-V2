@@ -23,7 +23,7 @@ vec3 air(vec3 rd){float up=clamp(rd.y,0.,1.);
  return mix(c,sun*.66,day);}
 vec4 things(vec3 ro,vec3 rd,float soft){vec3 col=vec3(0.);float left=1.;
  for(int i=0;i<count;i++){if(info[i].z<.004)continue;vec3 c=quad[i].xyz;float y=quad[i].w;vec3 u=vec3(cos(y),0.,-sin(y)),n=vec3(sin(y),0.,cos(y));
-  float d=dot(rd,n);if(abs(d)<1e-4)continue;float k=dot(c-ro,n)/d;if(k<.01)continue;vec3 p=ro+rd*k-c;vec2 q=vec2(dot(p,u),p.y);float s=info[i].y;
+  float d=dot(rd,n);if(abs(d)<1e-4)continue;float k=dot(c-ro,n)/d;if(k<.01)continue;vec3 p=ro+rd*k-c;vec2 q=vec2(dot(p,u),p.y);float s=info[i].y;if(abs(q.x)>s*1.06||abs(q.y)>s*1.06)continue;
   float px=k*1.6/(res.y*zoom)*(1.+soft*3.);
   if(info[i].x<-.5){vec2 h=vec2(s,s*.5);if(abs(q.x)>h.x||abs(q.y)>h.y)continue;vec4 w=textureLod(words,q/h*.5*vec2(1.,-1.)+.5,soft*.8);float a=w.a*info[i].z;vec3 ink=mix(w.rgb/max(w.a,.001)*1.15,vec3(.01,.05,.08),day);col+=left*a*ink;left*=1.-a;continue;}
   float e=box(q,vec2(s),s*.09);float a=smoothstep(px,-px,e)*info[i].z;if(a<=0.)continue;if(soft>0.)a*=mix(1.,.10,smoothstep(.06,.86,p.y+c.y));
@@ -37,7 +37,7 @@ void main(){vec2 at=gl_FragCoord.xy*grain;vec2 uv=((at-shift)*2.-res)/res.y;vec3
  vec3 rd=normalize(f*zoom+r*uv.x+u*uv.y);vec3 bg;
 #ifdef WATER
  if(rd.y<-.002){float k=-eye.y/rd.y;vec3 p=eye+rd*k;vec2 g=vec2(0.);float crest=0.;
-  for(int i=0;i<rings;i++){float amp=drop[i].w;vec2 d=p.xz-drop[i].xy;float L=length(d)+1e-4,age=drop[i].z,w=L-age*.95,e=exp(-w*w*15.)*exp(-age*1.05)*amp/(1.+L*.9);
+  for(int i=0;i<rings;i++){float amp=drop[i].w;vec2 d=p.xz-drop[i].xy;float L=length(d)+1e-4,age=drop[i].z,w=L-age*.95;if(abs(w)>.62)continue;float e=exp(-w*w*15.)*exp(-age*1.05)*amp/(1.+L*.9);
    g+=e*(23.*cos(w*23.)-30.*w*sin(w*23.))*d/L;crest+=e*sin(w*23.);}
   float far=exp(-k*.10);
   g+=.016*(.5+level*2.4)*far*vec2(sin(p.x*7.+t*1.3+p.z*3.)+.6*sin(p.x*15.-t*1.9+p.z*9.),cos(p.z*8.-t*1.1+p.x*2.)+.6*cos(p.z*17.+t*1.7-p.x*7.));
@@ -88,6 +88,13 @@ export function water(rgb: readonly number[]): [number, number, number] {
   return out.map((v) => v * k) as [number, number, number];
 }
 
+/** The same colour for everything that isn't drawn by the mirror: "r g b", bright enough to be seen as water. */
+export function inkOf(rgb: readonly number[]): string {
+  const w = water(rgb);
+  const hi = Math.max(...w);
+  return w.map((v) => Math.round(255 * Math.min(1, 0.06 + Math.pow(v / hi, 0.72) * 0.86))).join(' ');
+}
+
 export class Spring {
   v = 0;
   to: number;
@@ -123,7 +130,7 @@ export class Mirror {
   private passes: { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[] = [];
   private pond: { f: WebGLFramebuffer; t: WebGLTexture; w: number; h: number } | null = null;
   /** Set by the owner when the picture behind the words should give way to smoothness. */
-  least = 0.6;
+  least = 0.55;
   private readonly layer = new Map<string, { at: number; used: number; ready: boolean; alpha: Spring }>();
   private readonly drops: number[][] = [];
   private readonly sheet = document.createElement('canvas');
@@ -149,8 +156,18 @@ export class Mirror {
   day = false;
   private t = 0;
   private lastHit = 0;
-  private scale = Math.min(2, window.devicePixelRatio || 1);
+  /** Dots per CSS pixel. The owner asks for `want`; `trim` takes some away if this device can't keep up. */
+  want = Math.min(2, window.devicePixelRatio || 1);
+  private trim = 1;
   private slow = 0;
+  /** 1 while there's a reason for the water to move, easing to 0, where it lies still and isn't drawn. */
+  flow = 1;
+  /** A cover you can see is still coming up out of the water. */
+  private arriving = false;
+  /** Pictures drawn so far, for checking that a still screen really is still. */
+  drawn = 0;
+  /** Hides the line standing on the water while you read ahead. */
+  readonly hush = new Spring(0, 60, 15);
   private eye = [0, 1, 3];
   private aim = [0, 0.5, 0];
   private zoom = 1.6;
@@ -220,7 +237,7 @@ export class Mirror {
 
   splash(x: number, z: number, force: number) {
     this.drops.push([x, z, 0, force]);
-    if (this.drops.length > 14) this.drops.shift();
+    if (this.drops.length > 7) this.drops.shift();
   }
 
   /** The place on the water under a point of the window, or null above the horizon. */
@@ -255,8 +272,15 @@ export class Mirror {
 
   /** Fixes how many pixels it draws, for pictures. */
   fine(scale: number) {
-    this.scale = scale;
+    this.want = scale;
+    this.trim = 1;
     this.slow = -1e9;
+  }
+  /** Is the camera, a cover or a colour still on its way? */
+  busy(): boolean {
+    for (const s of [this.pos, this.near, this.sing, this.low, this.high, this.deep, this.dawn, this.hush]) if (Math.abs(s.to - s.x) > 0.0015 || Math.abs(s.v) > 0.004) return true;
+    for (const s of this.tints) if (Math.abs(s.to - s.x) > 0.004) return true;
+    return this.arriving;
   }
   /** Lets time pass without drawing. */
   step(dt: number) {
@@ -355,10 +379,11 @@ export class Mirror {
     return made;
   }
 
-  frame(dt: number, sound: { level: number; hit: number; bass: number; life: number }, lyric: { text: string; k: number } | null) {
+  frame(dt: number, sound: { level: number; hit: number; bass: number; life: number }, lyric: { text: string; k: number } | null, late = false) {
     const gl = this.gl;
     if (!gl) return;
-    this.t += dt / 1000;
+    this.t += (dt / 1000) * this.flow;
+    this.hush.step(dt);
     const near = this.pose === 'near' || this.pose === 'words';
     this.near.to = near ? 1 : 0;
     this.sing.to = this.pose === 'words' ? 1 : 0;
@@ -372,13 +397,14 @@ export class Mirror {
     const down = clamp(Math.max(this.low.x, this.away), 0, 1.05);
     if (sound.hit > 0.55 && this.lastHit <= 0.55) this.splash((Math.random() - 0.5) * 0.1, 0.02, 0.022 + 0.03 * sound.hit * (0.4 + k));
     this.lastHit = sound.hit;
-    for (let i = this.drops.length - 1; i >= 0; i--) if ((this.drops[i][2] += dt / 1000) > 5) this.drops.splice(i, 1);
+    for (let i = this.drops.length - 1; i >= 0; i--) if ((this.drops[i][2] += (dt / 1000) * Math.max(0.25, this.flow)) > 3.4) this.drops.splice(i, 1);
 
     const W = this.el.clientWidth;
     const H = this.el.clientHeight;
     if (!W || !H) return;
-    const w = Math.round(W * this.scale);
-    const h = Math.round(H * this.scale);
+    const scale = this.want * this.trim;
+    const w = Math.round(W * scale);
+    const h = Math.round(H * scale);
     if (this.el.width !== w || this.el.height !== h) {
       this.el.width = w;
       this.el.height = h;
@@ -392,7 +418,8 @@ export class Mirror {
     }
     // Water is soft; it's drawn at half the detail and nobody can tell. A cover seen through it needs all of it.
     const pond = this.pond!;
-    const grain = this.high.x > 0.3 ? 1 : 2;
+    // Nine covers and their reflections at once is the most work there is, and the softest to look at.
+    const grain = this.high.x > 0.3 ? 1 : this.items.length > 1 && this.near.x < 0.5 ? 2.6 : w > 1100 ? 2.5 : 2;
     const pw = Math.ceil(w / grain);
     const ph = Math.ceil(h / grain);
     gl.activeTexture(gl.TEXTURE3);
@@ -429,12 +456,15 @@ export class Mirror {
     const list: { p: number[]; i: number[] }[] = [];
     const mid = Math.round(this.pos.x);
     const reach = n > 1 ? 4 : 0;
+    this.arriving = false;
+    this.drawn++;
     for (let j = -reach; j <= reach; j++) {
       const i = mid + j;
       if (!n || (n < 9 && (i < 0 || i >= n))) continue;
       const item = this.items[((i % n) + n) % n];
       const a = this.at(item);
       a.alpha.step(dt);
+      if (a.ready && Math.abs(a.alpha.to - a.alpha.x) > 0.004) this.arriving = true;
       const d = i - this.pos.x;
       const far = Math.abs(d);
       const front = Math.max(0, 1 - far);
@@ -455,7 +485,7 @@ export class Mirror {
         this.write(lyric.text || ' ');
         this.splash(0, 0.3, 0.04);
       }
-      list.push({ p: [0, 0.6 + Math.sin(t * 0.8) * 0.012, 0.35, 0], i: [-1, 0.8, s * clamp(lyric.k * 9) * clamp((1 - lyric.k) * 9), 1] });
+      list.push({ p: [0, 0.6 + Math.sin(t * 0.8) * 0.012, 0.35, 0], i: [-1, 0.8, s * clamp(1 - this.hush.x) * clamp(lyric.k * 9) * clamp((1 - lyric.k) * 9), 1] });
     }
     list.sort((x, y) => y.p[2] - x.p[2]);
     const q = new Float32Array(36);
@@ -472,7 +502,7 @@ export class Mirror {
     gl.viewport(0, 0, pass ? w : pw, pass ? h : ph);
     gl.uniform1f(u.grain, pass ? 1 : grain);
     gl.uniform2f(u.res, w, h);
-    gl.uniform2f(u.shift, this.shift.x * this.scale, -this.shift.y * this.scale);
+    gl.uniform2f(u.shift, this.shift.x * scale, -this.shift.y * scale);
     gl.uniform3fv(u.eye, this.eye);
     gl.uniform3fv(u.aim, this.aim);
     gl.uniform1f(u.zoom, this.zoom);
@@ -492,9 +522,9 @@ export class Mirror {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     });
     // Give up a little sharpness before giving up smoothness.
-    this.slow += ((dt > 19.5 ? 1 : 0) - this.slow) * 0.03;
-    if (this.slow > 0.55 && this.scale > this.least) {
-      this.scale = Math.max(this.least, this.scale * 0.86);
+    this.slow += ((late ? 1 : 0) - this.slow) * 0.04;
+    if (this.slow > 0.5 && this.trim > this.least) {
+      this.trim = Math.max(this.least, this.trim * 0.86);
       this.slow = 0;
     }
   }

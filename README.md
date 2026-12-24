@@ -41,7 +41,7 @@ GROOVE_API_BASE=http://127.0.0.1:5190 npm start                     # Windows
 ```
 
 ```bash
-cd desktop && npm test          # 114 tests
+cd desktop && npm test          # 118 tests
 cd backend && npm test          # 60 tests
 cd services/social && npm test  # 13 tests
 ./gradlew testProdDebugUnitTest # 72 tests

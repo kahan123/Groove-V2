@@ -281,7 +281,9 @@ const api: Record<string, Record<string, (...a: any[]) => any>> = {
     getSuggestions: async (q: string) => T.filter((t) => t.title.toLowerCase().includes(q.toLowerCase())).slice(0, 5).map((t) => t.title.toLowerCase()),
     getRadioNext: async (id: string) => T.filter((t) => t.id !== id).slice(0, 14),
     getSmartRadio: async (id: string) => { const i = idx({ id }); return Array.from({ length: 12 }, (_, k) => T[(i + 3 + k * 7) % NAMES.length]).filter((t) => t.id !== id); },
-    getPlaybackUrl: (t: Track) => render(idx(t)),
+    // On the website the songs are ready-made files (website/public/app/songs, from the same notes).
+    getPlaybackUrl: async (t: Track) => (/^\/app\//.test(location.pathname) ? `songs/${idx(t) % BASE}.m4a` : render(idx(t))),
+    renderDemo: (i: number) => render(i),
     musicVideo: async () => null,
     findAlbumAudio: async () => null,
     heatmapHook: async () => ({ startMs: 14_000, endMs: 34_000, source: 'heatmap' }),
@@ -332,10 +334,7 @@ const api: Record<string, Record<string, (...a: any[]) => any>> = {
   accounts: { getStatus: async () => ({ youtube: { connected: false }, google: { connected: false }, spotify: { connected: false } }), listPlaylists: async () => [], onImportProgress: noop },
 };
 /** Anything not listed quietly does nothing, so no screen can break the preview. */
-(window as any).grooveDesktop = Object.fromEntries(
-  Object.entries(api).map(([area, fns]) => [
-    area,
-    new Proxy(fns, { get: (o, k: string) => o[k] || (k.startsWith('on') ? noop : async () => (area === 'vault' || area === 'local' || area === 'cloud' ? same() : null)) }),
-  ])
-);
+const shy = (area: string, fns: Record<string, any>) => new Proxy(fns, { get: (o, k: string) => o[k] || (k.startsWith('on') ? noop : async () => (area === 'vault' || area === 'local' || area === 'cloud' ? same() : null)) });
+const known = Object.fromEntries(Object.entries(api).map(([area, fns]) => [area, shy(area, fns as Record<string, any>)]));
+(window as any).grooveDesktop = new Proxy(known, { get: (o, area: string) => (o[area] ||= shy(area, {})) });
 (window as any).grooveDemo = { jam, V };

@@ -9,7 +9,7 @@ import { TONES } from './pages';
  * First-run help. "What's new" once per version, "Welcome" for a new account, then one tour: it opens each
  * page and lights up the thing it's talking about, so you're shown the app, not a picture of it.
  */
-export const ONBOARDING_VERSION = '6.2.0';
+export const ONBOARDING_VERSION = '6.3.0';
 const SEEN = 'groove.whatsNewSeen';
 const NEW_ACCOUNT = 'groove.welcomeAccount';
 /** Call right after an account is made: it gets the welcome and the tour. */
@@ -37,6 +37,8 @@ const STEPS: { route: Route; target: string | null; title: string; body: string 
   { route: { name: 'sound' }, target: null, title: 'Sound', body: 'Slow a song down, speed it up, or pull the glasses to change the bass, width and pitch.' },
 ];
 const NEW: [string, string][] = [
+  ['Songs start sooner', 'Groove gets the ones you’re likely to press ready, so they begin right away.'],
+  ['Already there', 'Home, albums, searches, chats and your year open at once, also without internet.'],
   ['Your year, to share', 'Your top songs, artists and minutes as pictures you can send.'],
   ['A Jam that works', 'Join with a QR code, add songs and vote. Everyone hears the same second.'],
   ['Carry on where you left off', 'Open Groove on your other device and it offers the song you were in.'],
@@ -45,7 +47,6 @@ const NEW: [string, string][] = [
   ['A proper library', 'Save albums, put playlists in folders, search everything, and pick many songs at once.'],
   ['Bring more music in', 'Playlists from Apple Music and JioSaavn, or a CSV file.'],
   ['Blend for groups', 'One playlist from everyone’s taste, new every week.'],
-  ['Draw a mood', 'Groove AI plays songs that follow the line you draw.'],
 ];
 const HELLO: [string, string][] = [
   ['Home', 'Songs picked from what you play and like'],
@@ -105,7 +106,7 @@ function Hello({ kind, name, go, skip }: { kind: Intro; name?: string; go: () =>
                 </Card>
               ))}
             </div>
-            <div className="surface mt-7 flex flex-wrap gap-3" style={{ ['--i' as string]: 16 }}>
+            <div className="surface sticky bottom-0 mt-5 flex flex-wrap gap-3 pb-[calc(18px+var(--sab))] pt-4" style={{ ['--i' as string]: 16, background: 'linear-gradient(transparent, var(--ground) 30%)' }}>
               <Btn size="lg" onClick={go}>
                 Show me around
               </Btn>

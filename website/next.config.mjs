@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
+
 const CSP_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: data:",
+  "worker-src 'self' blob:",
   "frame-src 'self'",
   "font-src 'self' data:",
   "connect-src 'self' blob: https://*.vercel.app https://*.onrender.com",
@@ -25,23 +28,8 @@ const nextConfig = {
 };
 
 async function redirects() {
-  return [
-    { source: '/downloads/Groove-Setup-v5.0.1.exe', destination: '/downloads/Groove-Setup-v5.0.2.exe', permanent: false },
-    { source: '/downloads/Groove-v5.0.1-release.apk', destination: '/downloads/Groove-v5.0.2-release.apk', permanent: false },
-    { source: '/downloads/Groove-Setup-v4.5.0.exe', destination: '/downloads/Groove-Setup-v5.0.2.exe', permanent: false },
-    { source: '/downloads/Groove-v4.5.0-release.apk', destination: '/downloads/Groove-v5.0.2-release.apk', permanent: false },
-    { source: '/downloads/Groove-Setup-v4.4.0.exe', destination: '/downloads/Groove-Setup-v5.0.2.exe', permanent: false },
-    { source: '/downloads/Groove-v4.4.0-release.apk', destination: '/downloads/Groove-v5.0.2-release.apk', permanent: false },
-    { source: '/downloads/Groove-v4.0.5-release.apk', destination: '/downloads/Groove-v5.0.2-release.apk', permanent: false },
-    { source: '/downloads/Groove-v4.1.0-release.apk', destination: '/downloads/Groove-v5.0.2-release.apk', permanent: false },
-    { source: '/downloads/Groove-v4.2.0-release.apk', destination: '/downloads/Groove-v5.0.2-release.apk', permanent: false },
-    { source: '/downloads/Groove-v4.3.0-release.apk', destination: '/downloads/Groove-v5.0.2-release.apk', permanent: false },
-    { source: '/downloads/latest.apk', destination: '/downloads/Groove-v5.0.2-release.apk', permanent: false },
-    { source: '/downloads/latest.exe', destination: '/downloads/Groove-Setup-v5.0.2.exe', permanent: false },
-    // The old web player page is gone; anyone with a bookmark lands on the home page.
-    { source: '/player', destination: '/', permanent: false },
-    { source: '/player/:path*', destination: '/', permanent: false },
-  ];
+  // Old links, in old versions of the apps too, lead to the newest files (the same list as vercel.json).
+  return JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')).redirects;
 }
 
 async function headers() {

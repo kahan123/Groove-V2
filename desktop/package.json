@@ -29,18 +29,18 @@
       "dist/**/*",
       "dist-electron/**/*",
       "assets/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/{react,react-dom,scheduler,qrcode-generator,@breezystack}/**",
+      "!node_modules/youtubei.js/bundle/{browser,cf-worker,react-native}.*",
+      "!**/*.map",
+      "!**/*.d.ts",
+      "!**/*.d.cts",
+      "!**/*.d.mts"
     ],
     "win": {
       "target": [
         {
           "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
           "arch": [
             "x64"
           ]
@@ -62,7 +62,8 @@
     "compression": "maximum",
     "electronLanguages": [
       "en-US"
-    ]
+    ],
+    "afterPack": "./trim.cjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",

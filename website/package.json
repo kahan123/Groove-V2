@@ -1,6 +1,6 @@
 {
   "name": "groove-web",
-  "version": "5.0.2",
+  "version": "6.3.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -12,7 +12,9 @@
     "build:static": "node scripts/write-version.mjs && node scripts/build-static.mjs"
   },
   "dependencies": {
+    "gsap": "^3.15.1",
     "next": "^15.5.31",
+    "qrcode-generator": "^1.5.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

@@ -18,7 +18,7 @@ export default function PrivacyPage() {
       </header>
       <main className="relative z-[1] mx-auto max-w-[860px] px-5 pb-10 pt-10">
         <h1 className="hk m-0 text-[clamp(40px,6vw,64px)] leading-none">Privacy</h1>
-        <p className="m-0 mt-3 text-[17px] ink2">For Groove 6.2 and later. Last changed 24 December 2026.</p>
+        <p className="m-0 mt-3 text-[17px] ink2">For Groove 6.3 and later. Last changed 24 December 2026.</p>
         <section className="satin legal mt-8">
           <h2>In short</h2>
           <ul>
@@ -37,6 +37,7 @@ export default function PrivacyPage() {
             <li><b>Social things.</b> Friends, requests, messages, song boxes, Blends, Jam rooms, and what you post in Community.</li>
             <li><b>Groove AI.</b> Your chat with it and what it answered.</li>
             <li><b>Your devices.</b> A random ID for each one, and an address for notifications if you allow them.</li>
+            <li><b>Crashes.</b> If something in the app breaks: what broke, on which page and in which version, for 30 days. Nothing about your music.</li>
           </ul>
           <p>In a private session, nothing you play or search for is saved or shown to anyone.</p>
 
@@ -61,6 +62,7 @@ export default function PrivacyPage() {
           <h2>What stays on your device</h2>
           <ul>
             <li>Your own music files and saved songs. Groove never uploads them, or where they are.</li>
+            <li>Copies of pages you have opened, so they come up at once and without internet. Yours are forgotten when you sign out.</li>
             <li>The microphone, which is used only while you sing along. It gives you a score; nothing is recorded or sent.</li>
           </ul>
 

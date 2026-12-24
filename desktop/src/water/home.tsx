@@ -71,7 +71,7 @@ export function HomePage() {
   const song = list[wrap(focus)];
   useEffect(() => {
     // The cover you stop at is probably the one you'll play.
-    const t = setTimeout(() => soon(song), 900);
+    const t = setTimeout(() => soon(song), 2500);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [song?.id]);

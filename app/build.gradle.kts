@@ -90,7 +90,9 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["oauthScheme"] = "com.groove.music.debug"
-            isMinifyEnabled = false
+            // -Psmall shrinks it like a release, to test exactly that against a local server.
+            isMinifyEnabled = project.hasProperty("small")
+            if (project.hasProperty("small")) proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Testing against a server on this PC: ./gradlew assembleProdDebug -PgrooveApi=http://10.0.2.2:5190
             buildConfigField("String", "TEST_API", "\"${project.findProperty("grooveApi") ?: ""}\"")
         }

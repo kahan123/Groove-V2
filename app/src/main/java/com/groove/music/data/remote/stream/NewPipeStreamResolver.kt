@@ -42,6 +42,18 @@ class NewPipeStreamResolver @Inject constructor(
     private val gone = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     override fun isGone(videoId: String): Boolean = videoId in gone
 
+    /**
+     * YouTube sometimes asks a connection to slow down. Asking on only makes it last longer, so Groove rests:
+     * a minute the first time, longer when it happens again right after.
+     */
+    @Volatile private var restUntil = 0L
+    @Volatile private var rests = 0
+    override fun resting(): String? =
+        if (System.currentTimeMillis() < restUntil) "YouTube is asking this connection to slow down. Songs you saved or played before still work. Try others in a few minutes." else null
+
+    private fun askedToRest(e: Throwable?): Boolean =
+        generateSequence(e) { it.cause }.take(5).any { it is org.schabi.newpipe.extractor.exceptions.ReCaptchaException || it.message.orEmpty().let { m -> "not a bot" in m || "LOGIN_REQUIRED" in m || "temporarily blocked" in m } }
+
     private fun ensureInitialized() {
         if (initialized.compareAndSet(false, true)) {
             NewPipe.init(downloader, Localization.DEFAULT, ContentCountry.DEFAULT)
@@ -185,6 +197,7 @@ class NewPipeStreamResolver @Inject constructor(
             streamCache.remove(cacheKey)
         }
 
+        resting()?.let { return Result.failure(java.io.IOException(it)) }
         ensureInitialized()
         // Saved songs are kept exactly as they came, so they get the quality you chose too.
         val qualityPref = currentQualityPref()
@@ -228,8 +241,13 @@ class NewPipeStreamResolver @Inject constructor(
                 resolved
             }
 
-            if (result.isSuccess) return result
+            if (result.isSuccess) return result.also { rests = 0 }
             lastError = result.exceptionOrNull()
+            if (askedToRest(lastError)) {
+                restUntil = System.currentTimeMillis() + 60_000L * (1 shl rests.coerceAtMost(4))
+                rests++
+                return Result.failure(java.io.IOException(resting() ?: "YouTube is asking this connection to slow down.", lastError))
+            }
             if (attempt < 2) {
                 runCatching { Thread.sleep(350L * (attempt + 1)) }
             }

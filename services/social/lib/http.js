@@ -1,7 +1,8 @@
 // COPIED from backend/lib/http.js by backend/scripts/sync-services.mjs. Edit the original.
+import { newerSetting, RELEASE } from './release.js';
 // Oldest app build allowed to sign in and sync. v4.4.0 = versionCode 16.
 export const MIN_CLIENT_VERSION_CODE = Number(process.env.MIN_CLIENT_VERSION_CODE || 16);
-export const LATEST_VERSION_NAME = process.env.LATEST_VERSION_NAME || '5.0.2';
+export const LATEST_VERSION_NAME = newerSetting(process.env.LATEST_VERSION_CODE, process.env.LATEST_VERSION_NAME) || RELEASE.name;
 /** Where Groove's website lives. Set SITE_URL if it ever moves; share links follow it. */
 export const SITE_URL = String(process.env.SITE_URL || 'https://groove-studio-app.vercel.app').replace(/\/+$/, '');
 export const LATEST_WEBSITE_URL = `${SITE_URL}/#download`;

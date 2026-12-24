@@ -1,5 +1,8 @@
 package com.groove.music
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.lifecycleScope
 import android.Manifest
 import android.app.SearchManager
 import android.content.Intent
@@ -91,11 +94,8 @@ class MainActivity : ComponentActivity() {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
 
-        if (ContextCompat.checkSelfPermission(this, audioPerm) == PackageManager.PERMISSION_GRANTED) {
-            mainViewModel.scanLocalAudio()
-        } else {
-            toRequest.add(audioPerm)
-        }
+        // Your own music files: asked for when you open them in the library, not before.
+        if (ContextCompat.checkSelfPermission(this, audioPerm) == PackageManager.PERMISSION_GRANTED) mainViewModel.scanLocalAudio()
         // Android 8–9 need it to save downloads and added songs into Music/Groove.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -103,11 +103,15 @@ class MainActivity : ComponentActivity() {
             toRequest.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
 
+        // Notifications are about friends and messages, so the question comes once you're signed in.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            toRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            lifecycleScope.launch {
+                mainViewModel.cloudAccount.first { it.isSignedIn }
+                permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            }
         }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&

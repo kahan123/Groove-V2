@@ -2,13 +2,16 @@
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cover } from '../lib/covers';
-import { SONGS } from '../lib/band';
+import { Band, SONGS } from '../lib/band';
 import { Sea, type Pool } from '../water/liquid';
 import { Mirror, Spring } from '../water/mirror';
 
 export { Spring };
-/** What moves the water here: there's no song playing on the page, so a slow, calm pulse. */
+/** What moves the water here: the band when it plays, otherwise a slow, calm pulse. */
 export const pulse = { level: 0, hit: 0, bass: 0, life: 0 };
+let player: Band | null = null;
+/** The little band that plays on this page. */
+export const band = () => (player ||= new Band());
 type Tick = (dt: number) => void;
 class World {
   mirror: Mirror | null = null;
@@ -31,8 +34,19 @@ export function Water({ children }: { children: React.ReactNode }) {
   const over = useRef<HTMLCanvasElement>(null);
   const [sea, setSea] = useState<Sea | null>(null);
   useEffect(() => {
-    const m = (W.mirror = new Mirror(mir.current!, async (u) => u));
-    const s = (W.sea = new Sea(under.current!, over.current!));
+    // A phone without WebGL 2, or one that runs out of memory, keeps the page: plain buttons on a quiet background.
+    const page = document.documentElement;
+    let m: Mirror;
+    let s: Sea;
+    if (!document.createElement('canvas').getContext('webgl2')) return void page.classList.add('still');
+    try {
+      m = W.mirror = new Mirror(mir.current!, async (u) => u);
+      s = W.sea = new Sea(under.current!, over.current!);
+    } catch {
+      W.mirror = null;
+      W.sea = null;
+      return;
+    }
     // Twelve covers from six paintings, the second time round in another light.
     m.items = Array.from({ length: SONGS.length * 2 }, (_, i) => {
       const c = document.createElement('canvas');
@@ -49,22 +63,35 @@ export function Water({ children }: { children: React.ReactNode }) {
     setSea(s);
     let raf = 0;
     let last = 0;
+    let n = 0;
+    const lost = () => {
+      cancelAnimationFrame(raf);
+      delete page.dataset.water;
+    };
+    const sheets = [mir.current!, under.current!, over.current!];
+    sheets.forEach((c) => c.addEventListener('webglcontextlost', lost));
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(60, t - (last || t - 16));
       last = t;
       if (document.hidden) return;
-      const beat = Math.pow(1 - ((t / 1400) % 1), 4);
-      pulse.level = 0.25 + 0.1 * Math.sin(t / 900);
-      pulse.hit = beat * 0.55;
-      pulse.bass = beat * 0.4;
-      pulse.life = 0.6;
+      const b = band();
+      if (b.playing) Object.assign(pulse, b.read(dt));
+      else {
+        const beat = Math.pow(1 - ((t / 1400) % 1), 4);
+        pulse.level = 0.25 + 0.1 * Math.sin(t / 900);
+        pulse.hit = beat * 0.55;
+        pulse.bass = beat * 0.4;
+        pulse.life = 0.6;
+      }
       const a = Math.min(1, scrollY / (innerHeight * 0.75));
       m.away += (a - m.away) * 0.2;
       m.day = document.documentElement.dataset.theme === 'light';
       m.shift.x += ((innerWidth > 1000 ? innerWidth * 0.13 : 0) - m.shift.x) * 0.1;
       W.ticks.forEach((f) => f(dt));
-      m.frame(dt, pulse, null);
+      // Below the covers the water is only a background: a third of the frames is plenty.
+      if (a < 0.98 || n++ % 3 === 0) m.frame(a < 0.98 ? dt : dt * 3, pulse, null);
+      if (!page.dataset.water) page.dataset.water = 'on';
       const c = m.tint;
       s.tint = [Math.min(1, c[0] * 1.55 + 0.05), Math.min(1, c[1] * 1.55 + 0.05), Math.min(1, c[2] * 1.55 + 0.07)];
       s.day += ((m.day ? 1 : 0) - s.day) * 0.08;
@@ -82,6 +109,8 @@ export function Water({ children }: { children: React.ReactNode }) {
     addEventListener('pointermove', move, { passive: true });
     return () => {
       cancelAnimationFrame(raf);
+      sheets.forEach((c) => c.removeEventListener('webglcontextlost', lost));
+      delete page.dataset.water;
       removeEventListener('pointerdown', touch);
       removeEventListener('pointermove', move);
     };

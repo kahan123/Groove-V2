@@ -39,7 +39,7 @@ class SongSource(private val from: DataSource, private val resolver: StreamResol
         var turn = 0
         var fromStart = spec.position == 0L && spec.length <= SHORT // LENGTH_UNSET is -1: also open-ended
         while (true) {
-            val at = resolver.resolveStreamBlocking(id, forceRefresh = turn > 0) ?: throw IOException("Unable to resolve stream URL for $id")
+            val at = resolver.resolveStreamBlocking(id, forceRefresh = turn > 0) ?: throw IOException(resolver.resting() ?: "Unable to resolve stream URL for $id")
             val found = SystemClock.elapsedRealtime() - start
             try {
                 val real = spec.buildUpon().setUri(Uri.parse(at.url)).setKey("track_$id")

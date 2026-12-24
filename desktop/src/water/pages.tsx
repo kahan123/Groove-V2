@@ -193,8 +193,13 @@ export function SearchPage({ focus, q: asked }: { focus?: number; q?: string }) 
   const other = res ? [...res.albums, ...res.playlists] : [];
   const nothing = res && !res.songs.length && !other.length && !res.artists.length && !top;
   const songs = res?.songs || [];
-  const likely = ([top?.track, songs[0], songs[1]].filter(Boolean) as Track[]).filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i).slice(0, 2);
-  useEffect(() => likely.forEach((t) => soon(t)), [likely.map((t) => t.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const likely = top?.track || songs[0];
+  useEffect(() => {
+    // Only once you've stopped typing and are looking at the answers.
+    const t = setTimeout(() => soon(likely), 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [likely?.id]);
 
   const box = (
     <div className="mb-5">

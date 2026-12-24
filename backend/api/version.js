@@ -1,5 +1,6 @@
 import { getDb } from '../lib/db.js';
 import { isTokenVersionValid, verifyAuthToken } from '../lib/auth.js';
+import { newerSetting, RELEASE } from '../lib/release.js';
 import {
   detectClientPlatform,
   enforceMinClientVersion,
@@ -10,49 +11,36 @@ import {
   readJsonBody,
 } from '../lib/http.js';
 
-const ANDROID_LATEST_NAME = process.env.LATEST_VERSION_NAME || '5.0.2';
-const ANDROID_APK_URL =
-  process.env.ANDROID_APK_URL ||
-  `https://groove-studio-app.vercel.app/downloads/Groove-v${ANDROID_LATEST_NAME}-release.apk`;
-const ANDROID_WEBSITE_URL = 'https://groove-studio-app.vercel.app/#download';
-const DEFAULT_RELEASE_NOTES =
-  'New Groove servers, streaming Groove AI replies, Hooks with music videos, lyric clips, Community, smoother loading, and a guided tour.';
+const env = process.env;
+const android = (v) => newerSetting(env.LATEST_VERSION_CODE, v);
+const windows = (v) => newerSetting(env.LATEST_WINDOWS_VERSION_CODE, v);
+const PAGE = 'https://groove-studio-app.vercel.app/#download';
 
 const DEFAULT_ANDROID_RELEASE = {
   platform: 'android',
-  latestVersionCode: Number(process.env.LATEST_VERSION_CODE || 19),
-  latestVersionName: ANDROID_LATEST_NAME,
-  websiteUrl: ANDROID_WEBSITE_URL,
-  directApkUrl: ANDROID_APK_URL,
-  directInstallerUrl: ANDROID_APK_URL,
-  releaseNotes: process.env.RELEASE_NOTES || DEFAULT_RELEASE_NOTES,
-  mandatory: process.env.FORCE_UPDATE !== 'false',
-  minSupportedVersionCode: Number(process.env.MIN_SUPPORTED_VERSION_CODE ?? 19),
+  latestVersionCode: Number(android(env.LATEST_VERSION_CODE) || RELEASE.code),
+  latestVersionName: android(env.LATEST_VERSION_NAME) || RELEASE.name,
+  websiteUrl: PAGE,
+  directApkUrl: android(env.ANDROID_APK_URL) || RELEASE.android.url,
+  directInstallerUrl: android(env.ANDROID_APK_URL) || RELEASE.android.url,
+  sha256: android(env.ANDROID_APK_SHA256 || ' ') ? String(env.ANDROID_APK_SHA256 || '') : RELEASE.android.sha256,
+  releaseNotes: android(env.RELEASE_NOTES) || RELEASE.notes,
+  mandatory: env.FORCE_UPDATE !== 'false',
+  minSupportedVersionCode: Math.max(RELEASE.oldest, Number(env.MIN_SUPPORTED_VERSION_CODE || 0)),
 };
-
-const WINDOWS_LATEST_NAME = process.env.LATEST_WINDOWS_VERSION_NAME || '5.0.2';
-const WINDOWS_SETUP_URL = `https://groove-studio-app.vercel.app/downloads/Groove-Setup-v${WINDOWS_LATEST_NAME}.exe`;
 
 const DEFAULT_WINDOWS_RELEASE = {
   platform: 'windows',
-  latestVersionCode: Number(process.env.LATEST_WINDOWS_VERSION_CODE || 19),
-  latestVersionName: WINDOWS_LATEST_NAME,
-  websiteUrl: 'https://groove-studio-app.vercel.app/#download',
-  directInstallerUrl:
-    process.env.WINDOWS_INSTALLER_URL ||
-    WINDOWS_SETUP_URL,
-  directApkUrl:
-    process.env.WINDOWS_INSTALLER_URL ||
-    WINDOWS_SETUP_URL,
-  portableUrl:
-    process.env.WINDOWS_PORTABLE_URL ||
-    WINDOWS_SETUP_URL,
-  sha256:
-    process.env.WINDOWS_INSTALLER_SHA256 ||
-    '',
-  releaseNotes: process.env.WINDOWS_RELEASE_NOTES || DEFAULT_RELEASE_NOTES,
-  mandatory: process.env.FORCE_WINDOWS_UPDATE !== 'false',
-  minSupportedVersionCode: Number(process.env.MIN_WINDOWS_SUPPORTED_VERSION_CODE ?? 19),
+  latestVersionCode: Number(windows(env.LATEST_WINDOWS_VERSION_CODE) || RELEASE.code),
+  latestVersionName: windows(env.LATEST_WINDOWS_VERSION_NAME) || RELEASE.name,
+  websiteUrl: PAGE,
+  directInstallerUrl: windows(env.WINDOWS_INSTALLER_URL) || RELEASE.windows.url,
+  directApkUrl: windows(env.WINDOWS_INSTALLER_URL) || RELEASE.windows.url,
+  portableUrl: windows(env.WINDOWS_PORTABLE_URL) || RELEASE.windows.url,
+  sha256: windows(env.WINDOWS_INSTALLER_SHA256 || ' ') ? String(env.WINDOWS_INSTALLER_SHA256 || '') : RELEASE.windows.sha256,
+  releaseNotes: windows(env.WINDOWS_RELEASE_NOTES) || RELEASE.notes,
+  mandatory: env.FORCE_WINDOWS_UPDATE !== 'false',
+  minSupportedVersionCode: Math.max(RELEASE.oldest, Number(env.MIN_WINDOWS_SUPPORTED_VERSION_CODE || 0)),
 };
 
 const ALLOWED_RELEASE_HOSTS = new Set([

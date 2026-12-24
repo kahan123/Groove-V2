@@ -484,7 +484,7 @@ class PlaybackController @Inject constructor(
             _playerState.update {
                 it.copy(
                     isBuffering = false,
-                    errorMessage = when (error.errorCode) {
+                    errorMessage = streamResolver.resting() ?: when (error.errorCode) {
                         androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
                         androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "No connection. The song carries on when you’re back online."
                         else -> "This song isn’t loading. Trying again."

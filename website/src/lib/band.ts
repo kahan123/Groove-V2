@@ -116,6 +116,15 @@ export class Band {
   get seconds() {
     return (this.step / 4) * (60 / SONGS[this.index].bpm);
   }
+  /** Quarter notes since the song began. */
+  get beat() {
+    return this.step / 4;
+  }
+  /** 1 is as it was made. */
+  pace(x: number) {
+    this.speed = x;
+    this.tell();
+  }
   get length() {
     return (BARS * 4 * 60) / SONGS[this.index].bpm;
   }

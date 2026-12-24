@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Track } from '../../electron/types';
-import { soon } from '../engine/soon';
 import { useEng } from '../engine/useEngine';
 import { Icon } from '../ui/icons';
 import { Art, cx, splitTitle } from '../ui/kit';
@@ -23,12 +22,6 @@ export function SongList({ list, from, onRemove, onRemoveMany, onMove }: { list:
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<'' | 'pick' | 'move'>('');
   const shown = useMemo(() => (q.trim() ? list.filter((t) => matches(t, q)) : list), [list, q]);
-  const first = list[0];
-  useEffect(() => {
-    const t = setTimeout(() => soon(first), 700);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [first?.id]);
   if (list.length < 2) return <Rows list={list} from={from} onRemove={onRemove} />;
   return (
     <div>
