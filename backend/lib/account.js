@@ -40,7 +40,7 @@ export async function deleteAccountData(db, user) {
   const battleIds = battles.map((b) => b.id);
   await Promise.all([
     // The library and listening
-    ...['cloud_vaults', 'play_history', 'search_history', 'user_activity_events', 'broadcast_dismissals'].map((name) => col(name).deleteMany({ userId: { $in: actors } })),
+    ...['cloud_vaults', 'play_history', 'search_history', 'user_activity_events', 'broadcast_dismissals', 'app_crashes'].map((name) => col(name).deleteMany({ userId: { $in: actors } })),
     col('shared_playlists').deleteMany({ ownerUserId: id }),
     col('public_playlists').deleteMany({ ownerId: id }),
     col('playlist_steals').deleteMany({ $or: [{ userId: id }, { ownerId: id }] }),

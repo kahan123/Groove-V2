@@ -11,6 +11,7 @@ import dagger.hilt.android.HiltAndroidApp
 class GrooveApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        LastCrash.watch(this)
         cancelRemovedSunriseAlarm()
         com.groove.music.social.GroovePush.start(this)
         com.groove.music.data.remote.innertube.Region.readPhone(this)

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Track, WrappedStats } from '../../electron/types';
+import { useKept } from '../engine/keep';
 import { bridge, useEng } from '../engine/useEngine';
 import { CountUp } from '../ui/effects';
 import { cx, SkRows } from '../ui/kit';
@@ -61,18 +62,10 @@ export function StatsPage() {
   const e = useEng();
   const v = e.vault!;
   const [year, setYear] = useState(firstYear);
-  const [w, setW] = useState<WrappedStats | null>(null);
-  const [failed, setFailed] = useState(false);
+  const kept = useKept<WrappedStats>(`me:year:${year}`, () => bridge().cloud.getWrappedStats(year));
+  const w = kept.data;
+  const failed = !!kept.error;
   const [sharing, setSharing] = useState(false);
-  useEffect(() => {
-    let live = true;
-    setW(null);
-    setFailed(false);
-    bridge().cloud.getWrappedStats(year).then((r) => live && setW(r)).catch(() => live && setFailed(true));
-    return () => {
-      live = false;
-    };
-  }, [year]);
   const months = (w?.byMonth || new Array(12).fill(0)).map((ms) => ms / 60000);
   const hours = w?.byHour || new Array(24).fill(0);
   const peak = hours.some((x) => x > 0) ? hours.indexOf(Math.max(...hours)) : null;

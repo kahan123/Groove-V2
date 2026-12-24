@@ -5,6 +5,7 @@
  */
 import type { LyricsData, Playlist, Track, UserSettings, VaultState } from '../electron/types';
 import { createEmptyVault } from '../electron/vaultModel';
+import { reportCrash } from '../src/engine/crash';
 
 interface Native {
   call(id: number, name: string, args: string): void;
@@ -286,6 +287,12 @@ Object.assign(window, {
     s.style.setProperty('--sab', `${bottom}px`);
     if (keys !== typing) s.classList.toggle('typing', (typing = keys));
   },
+});
+// If the app itself stopped last time, say so once the account is there to say it with.
+const stop = hear('vault', () => {
+  if (!vault.account.token) return;
+  stop();
+  setTimeout(() => void ask<string | null>('lastCrash').then((c) => c && reportCrash('the app itself', c.split('\n')[0], c)).catch(() => {}), 4000);
 });
 // Which chat is open, so its messages don't also arrive as notifications.
 addEventListener('groove:chat', (e) => void ask('inChat', (e as CustomEvent<string>).detail || '').catch(() => {}));

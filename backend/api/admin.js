@@ -126,6 +126,10 @@ export default async function handler(req, res) {
         }
         return res.status(200).json({ ok: true, banned });
       }
+      if (action === 'crashes_clear') {
+        await db.collection('app_crashes').deleteMany({});
+        return res.status(200).json({ ok: true });
+      }
       if (action === 'remove_post') {
         // Something reported in Community.
         const id = String(body.id || '');
@@ -240,6 +244,20 @@ export default async function handler(req, res) {
           .map((r) => ({ id: r.id, reason: r.reason, status: r.status || 'open', kind: r.kind || 'person', quote: r.quote || null, contentId: r.contentId || null, createdAt: r.createdAt, reporterId: r.reporterId, reporter: by.get(r.reporterId)?.username || 'Someone', targetUserId: r.targetUserId, target: by.get(r.targetUserId)?.username || 'Someone', targetBanned: !!by.get(r.targetUserId)?.banned }))
           .sort((a, b) => Number(a.status !== 'open') - Number(b.status !== 'open') || b.createdAt - a.createdAt),
       });
+    }
+
+    // GET ?crashes=1: what broke in people's apps, the most common first
+    if (req.query?.crashes) {
+      const rows = await db
+        .collection('app_crashes')
+        .aggregate([
+          { $sort: { at: -1 } },
+          { $group: { _id: { message: '$message', page: '$page', version: '$version', platform: '$platform' }, count: { $sum: 1 }, people: { $addToSet: '$userId' }, lastAt: { $max: '$at' }, stack: { $first: '$stack' } } },
+          { $sort: { count: -1, lastAt: -1 } },
+          { $limit: 40 },
+        ])
+        .toArray();
+      return res.status(200).json({ crashes: rows.map((r) => ({ ...r._id, count: r.count, people: r.people.length, lastAt: r.lastAt, stack: r.stack || '' })) });
     }
 
     // GET ?userId=<id>: Full user inspector detail

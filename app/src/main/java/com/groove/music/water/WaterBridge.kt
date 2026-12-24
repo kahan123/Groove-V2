@@ -476,6 +476,7 @@ class WaterBridge(
             "importBackup" -> host.openFile()?.let { vm.importVaultBackup(it); true }
             "copy" -> (web.context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Groove", s(0)))
             "paste" -> (web.context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(web.context)?.toString()
+            "lastCrash" -> com.groove.music.LastCrash.take(web.context)
             "openLink" -> host.open(s(0))
             "hear" -> host.hear()
             "refreshSession" -> cloud.refreshSession().let { fresh("account") }

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Playlist, Track } from '../../electron/types';
 import { aiError, chatTrack, toChatTrack, type ChatTrack } from './ai';
+import { keepFor, nearest, read, write } from './keep';
 
 /*
  * Friends, profiles, messages, community and notifications on Windows.
@@ -401,7 +402,7 @@ function dedupe<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 export const isNetworkErr = (err: unknown) => {
   const msg = String((err as { message?: string })?.message || err || '').toLowerCase();
-  return msg.includes('network') || msg.includes('fetch') || msg.includes('offline') || msg.includes('timeout') || msg.includes('econn') || msg.includes('enotfound');
+  return msg.includes('network') || msg.includes('fetch') || msg.includes('offline') || msg.includes('timeout') || msg.includes('econn') || msg.includes('failed to connect') || msg.includes('unable to resolve') || msg.includes('internet connection') || msg.includes('enotfound');
 };
 
 export function activateSocialUser(userId: string) {
@@ -657,7 +658,9 @@ export async function syncNow(includePresence = true): Promise<Badges | null> {
 export const asTrack = (t: ChatTrack): Track => chatTrack(t);
 export const asChatTrack = (t: Track): ChatTrack => toChatTrack(t);
 
-export const cachedProfile = (userId: string): Profile | null => profileMem.get(userId)?.data || null;
+export const cachedProfile = (userId: string): Profile | null => profileMem.get(userId)?.data || nearest<Profile>(`me:profile:${userId}`);
+/** The profile as it was last seen on this device, also from days ago. */
+export const keptProfile = (userId: string) => read<Profile>(`me:profile:${userId}`).then((k) => k?.v || null);
 export const getHookTasteCached = (): HookTaste | null => state.hookTaste;
 export const getFollowedArtistsCached = (): FollowedArtist[] | null => state.followedArtists;
 
@@ -754,6 +757,7 @@ export const social = {
     return dedupe(`profile:${userId}`, async () => {
       const r = await get<Profile>(`/api/profile?userId=${encodeURIComponent(userId)}`);
       profileMem.set(userId, { data: r, at: Date.now() });
+      write(`me:profile:${userId}`, r);
       if (r.relation === 'self') updateState((cur) => ({ ...cur, myProfile: r, myProfileAt: Date.now() }));
       return r;
     });
@@ -1063,6 +1067,7 @@ export async function refreshBadges() {
 /** Keeps the entire social cache & badges fresh via one consolidated foreground delta sync. */
 export function useBadgePolling(signedIn: boolean, userId?: string | null) {
   useEffect(() => {
+    keepFor(signedIn && userId ? userId : null);
     if (!signedIn || !userId) {
       clearActiveSocialUser();
       return;

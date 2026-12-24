@@ -58,6 +58,8 @@ class MusicRepositoryImpl @Inject constructor(
                     }
                 }
 
+                // Nothing came through at all: say so, or an empty Home would take the place of the last good one.
+                if (homeDeferred.await() == null && exploreDeferred.await() == null) throw java.io.IOException("No connection to the music catalogue")
                 val homeShelves = homeDeferred.await()?.let(parser::parseBrowseShelves).orEmpty()
                 val exploreShelves = exploreDeferred.await()?.let(parser::parseBrowseShelves).orEmpty()
                 val moods = moodsDeferred.await()?.let(parser::parseMoodCategories).orEmpty()

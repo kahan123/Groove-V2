@@ -137,7 +137,9 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
             allowContentAccess = false
             textZoom = 100
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            cacheMode = WebSettings.LOAD_DEFAULT
+            // The page's own files come from the app; what's left is covers, which never change at their address.
+            // So a cover seen once shows at once, also without internet.
+            cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
         }
         WebView.setWebContentsDebuggingEnabled(com.groove.music.BuildConfig.DEBUG)
         w.webViewClient = object : WebViewClient() {
@@ -150,6 +152,7 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
             override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? = if (r.url.toString().startsWith(WATER_HOME)) serve(r.url) else null
             override fun onRenderProcessGone(view: WebView, d: RenderProcessGoneDetail): Boolean {
                 // The phone took the page's memory back: put a new one in its place. The music never stops.
+                com.groove.music.LastCrash.keep(act, if (d.didCrash()) "The page crashed" else "The phone closed the page to free memory")
                 bridge?.close()
                 root.removeView(view)
                 view.destroy()
@@ -181,6 +184,17 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
         WebResourceResponse(type, if (type.startsWith("text")) "utf-8" else null, 200, "OK", head, act.assets.open("water/$path"))
     }.getOrElse { missing() }
 
+    /** Covers never change at their address, so one that was here once stays, also without internet. */
+    private val covers by lazy {
+        parts.http().newBuilder()
+            .cache(okhttp3.Cache(java.io.File(act.cacheDir, "covers"), 160L * 1024 * 1024))
+            .addNetworkInterceptor { chain ->
+                val got = chain.proceed(chain.request())
+                if (got.isSuccessful) got.newBuilder().removeHeader("Pragma").removeHeader("Vary").header("Cache-Control", "public, max-age=31536000, immutable").build() else got
+            }
+            .build()
+    }
+
     /** A cover, from the internet or the phone, for the water to reflect. */
     private fun art(u: String): WebResourceResponse {
         val head = mapOf("Cache-Control" to "max-age=604800", "Access-Control-Allow-Origin" to "*")
@@ -196,7 +210,7 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
             return WebResourceResponse("image/jpeg", null, 200, "OK", head, f.inputStream())
         }
         if (!u.startsWith("https://")) return missing()
-        val r = parts.http().newCall(Request.Builder().url(u).build()).execute()
+        val r = covers.newCall(Request.Builder().url(u).build()).execute()
         if (!r.isSuccessful) return missing().also { r.close() }
         return WebResourceResponse(r.header("Content-Type")?.substringBefore(';') ?: "image/jpeg", null, 200, "OK", head, r.body!!.byteStream())
     }

@@ -2,17 +2,22 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { AdminBroadcastMessage, AdminOverviewResponse, AdminUserDetailResponse } from '../../../electron/types';
 import { bridge, useEng } from '../../engine/useEngine';
 import { CountUp } from '../effects';
+import { cleanDetail, cleanMessages, cleanOverview } from '../../engine/adminData';
 import { Icon } from '../icons';
-import { Avatar, Btn, Chip, Confirm, Empty, Field, fmtTime, IconBtn, Label, Mono, relTime, SectionHead, Skeleton, Spinner, Switch, Tag, TextArea } from '../kit';
+import { Avatar, Btn, Chip, Confirm, Empty, Field, fmtTime, IconBtn, Label, Mono, relTime, SectionHead, Skeleton, Spinner, Switch, Tag, TextArea, useCompact } from '../kit';
 import { useNav } from '../nav';
 
 const hours = (ms: number) => Math.round(ms / 3_600_000);
 
+/** What the console showed a moment ago, so coming back from a listener doesn't start over. Only in memory: these are other people's records. */
+let last: AdminOverviewResponse | null = null;
+
 export function AdminPage() {
   const e = useEng();
   const nav = useNav();
-  const [o, setO] = useState<AdminOverviewResponse | null>(null);
-  const [msgs, setMsgs] = useState<AdminBroadcastMessage[]>([]);
+  const compact = useCompact();
+  const [o, setO] = useState<AdminOverviewResponse | null>(last);
+  const [msgs, setMsgs] = useState<AdminBroadcastMessage[]>(last?.messages || []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -21,7 +26,8 @@ export function AdminPage() {
     setLoading(true);
     setError(null);
     try {
-      const r = await bridge().cloud.adminOverview();
+      const r = cleanOverview(await bridge().cloud.adminOverview());
+      last = r;
       setO(r);
       setMsgs(r.messages || []);
     } catch (err: any) {
@@ -92,7 +98,7 @@ export function AdminPage() {
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-2">
-                      <Switch checked={m.active !== false} onChange={async (v) => setMsgs(await bridge().cloud.adminToggleMessage(m.id, v))} label={`Show ${m.title}`} />
+                      <Switch checked={m.active !== false} onChange={async (v) => setMsgs(cleanMessages(await bridge().cloud.adminToggleMessage(m.id, v)))} label={`Show ${m.title}`} />
                       <IconBtn icon="trash" label="Delete broadcast" size={30} iconSize={15} onClick={() => setDel(m.id)} />
                     </div>
                   </div>
@@ -103,40 +109,62 @@ export function AdminPage() {
         </div>
         <div className="min-w-0">
           <Reports />
-          <div className="mb-3 flex items-center gap-3">
+          <Crashes />
+          <div className="mb-3 flex flex-wrap items-center gap-3">
             <h2 className="m-0 flex-1 text-[20px] font-bold">Listeners</h2>
-            <Field value={q} onChange={setQ} placeholder="Search by name or email" icon="search" className="h-10 w-[300px]" />
+            <Field value={q} onChange={setQ} placeholder="Search by name or email" icon="search" className="h-11 w-full sm:w-[300px]" />
           </div>
           <div className="satin overflow-hidden rounded-[22px]">
-            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_80px_70px_60px_60px] gap-3 border-b px-4 py-2.5 text-[12px] font-semibold ink2" style={{ borderColor: 'var(--divider)' }}>
-              <span>Listener</span>
-              <span>Status</span>
-              <span>Plays</span>
-              <span>Hours</span>
-              <span>Lists</span>
-              <span>AI today</span>
-            </div>
-            {!o && Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} h={52} r={0} className="border-b" />)}
-            {users.map((u) => (
-              <button key={u.id} onClick={() => nav.go({ name: 'adminUser', id: u.id })} className="hover-row grid w-full grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_80px_70px_60px_60px] items-center gap-3 rounded-none px-4 py-3 text-left">
-                <span className="flex min-w-0 items-center gap-3">
-                  <Avatar name={u.username} size={36} tone={u.isAdmin ? 'bronze' : 'cream'} online={u.isOnline} />
+            {!compact && (
+              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_80px_70px_60px_60px] gap-3 border-b px-4 py-2.5 text-[12px] font-semibold ink2" style={{ borderColor: 'var(--divider)' }}>
+                <span>Listener</span>
+                <span>Status</span>
+                <span>Plays</span>
+                <span>Hours</span>
+                <span>Lists</span>
+                <span>AI today</span>
+              </div>
+            )}
+            {!o && Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} h={60} r={0} className="border-b" />)}
+            {users.map((u) => {
+              const status = u.isOnline && u.nowPlaying?.title ? `♪ ${u.nowPlaying.title}, ${u.nowPlaying.artist}` : u.isOnline ? `Online on ${u.lastPlatform || 'the app'}` : u.lastSeenAt ? `Seen ${relTime(u.lastSeenAt)}${u.lastPlatform ? ` on ${u.lastPlatform}` : ''}` : 'Never opened the app';
+              const who = (
+                <span className="flex min-w-0 flex-1 items-center gap-3">
+                  <Avatar name={u.username} size={compact ? 44 : 36} online={u.isOnline} />
                   <span className="min-w-0">
                     <span className="block truncate1 font-semibold">
                       {u.username} {u.isAdmin && <Tag tone="ink">Admin</Tag>}
                     </span>
                     <span className="block truncate1 text-[12.5px] ink2">{u.email}</span>
+                    {compact && (
+                      <span className="block truncate1 text-[12.5px]" style={{ color: u.isOnline ? 'var(--sage)' : 'var(--ink-2)' }}>
+                        {status}
+                      </span>
+                    )}
                   </span>
                 </span>
-                <span className="truncate1 text-[13px]" style={{ color: u.isOnline ? 'var(--sage)' : 'var(--ink-2)' }}>
-                  {u.isOnline && u.nowPlaying?.title ? `♪ ${u.nowPlaying.title} — ${u.nowPlaying.artist}` : u.isOnline ? `Online · ${u.lastPlatform || 'app'}` : u.lastSeenAt ? `Seen ${relTime(u.lastSeenAt)} · ${u.lastPlatform || ''}` : 'Never seen'}
-                </span>
-                <span className="text-[13px] tnum">{u.totalPlays}</span>
-                <span className="text-[13px] tnum">{hours(u.totalListeningMs)}</span>
-                <span className="text-[13px] tnum">{u.playlistCount}</span>
-                <span className="text-[13px] tnum">{u.aiToday ?? 0}</span>
-              </button>
-            ))}
+              );
+              return compact ? (
+                <button key={u.id} onClick={() => nav.go({ name: 'adminUser', id: u.id })} className="hover-row flex w-full items-center gap-3 border-b px-4 py-3 text-left text-[15px]" style={{ borderColor: 'var(--divider)' }}>
+                  {who}
+                  <span className="flex-none text-right text-[13px] tnum">
+                    <b className="block text-[16px]">{u.totalPlays}</b>
+                    <span className="ink2">{u.totalPlays === 1 ? 'play' : 'plays'}</span>
+                  </span>
+                </button>
+              ) : (
+                <button key={u.id} onClick={() => nav.go({ name: 'adminUser', id: u.id })} className="hover-row grid w-full grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_80px_70px_60px_60px] items-center gap-3 border-b px-4 py-2.5 text-left text-[14px]" style={{ borderColor: 'var(--divider)' }}>
+                  {who}
+                  <span className="truncate1 text-[13px]" style={{ color: u.isOnline ? 'var(--sage)' : 'var(--ink-2)' }}>
+                    {status}
+                  </span>
+                  <span className="text-[13px] tnum">{u.totalPlays}</span>
+                  <span className="text-[13px] tnum">{hours(u.totalListeningMs)}</span>
+                  <span className="text-[13px] tnum">{u.playlistCount}</span>
+                  <span className="text-[13px] tnum">{u.aiToday ?? 0}</span>
+                </button>
+              );
+            })}
             {o && users.length === 0 && <p className="p-6 text-center text-[13.5px] ink2">No one matches.</p>}
           </div>
         </div>
@@ -227,6 +255,47 @@ function Reports() {
   );
 }
 
+interface CrashRow {
+  message: string;
+  page: string;
+  version: string;
+  platform: string;
+  count: number;
+  people: number;
+  lastAt: number;
+  stack: string;
+}
+/** What broke in people's apps, the most common first, with enough to find it. */
+function Crashes() {
+  const e = useEng();
+  const [list, setList] = useState<CrashRow[]>([]);
+  useEffect(() => {
+    void bridge().cloud.social<{ crashes?: CrashRow[] }>('GET', '/api/admin?crashes=1').then((r) => setList(r.crashes || [])).catch(() => {});
+  }, []);
+  if (!list.length) return null;
+  return (
+    <div className="mb-8">
+      <div className="mb-3 flex items-center gap-3">
+        <h2 className="m-0 flex-1 text-[20px] font-bold">Crashes</h2>
+        <Btn kind="cream" size="sm" onClick={() => void admin({ action: 'crashes_clear' }).then(() => (setList([]), e.notify('Cleared'))).catch((err) => e.notify(err?.message || 'That didn’t work'))}>
+          Clear
+        </Btn>
+      </div>
+      {list.map((c) => (
+        <details key={c.message + c.page + c.version} className="satin mb-2 rounded-[18px] p-4">
+          <summary className="cursor-pointer text-[14px]">
+            <b className="break-words">{c.message}</b>
+            <span className="mt-1 block text-[12.5px] ink2">
+              {c.count} time{c.count === 1 ? '' : 's'} for {c.people} {c.people === 1 ? 'person' : 'people'}, on {c.page} in {c.version || 'an old version'} ({c.platform}), last {relTime(c.lastAt)}
+            </span>
+          </summary>
+          <pre className="well scroll mt-3 max-h-[260px] whitespace-pre-wrap break-words rounded-[12px] p-3 text-[11.5px]">{c.stack}</pre>
+        </details>
+      ))}
+    </div>
+  );
+}
+
 function Composer({ users, onSent, targetUserId }: { users: AdminOverviewResponse['users']; onSent?: (m: AdminBroadcastMessage[]) => void; targetUserId?: string }) {
   const e = useEng();
   const [title, setTitle] = useState('');
@@ -268,14 +337,14 @@ function Composer({ users, onSent, targetUserId }: { users: AdminOverviewRespons
         onClick={async () => {
           setBusy(true);
           try {
-            const r = await bridge().cloud.adminCreateMessage({
+            const r = cleanMessages(await bridge().cloud.adminCreateMessage({
               title: title.trim() || 'Groove',
               body: body.trim(),
               severity: sev,
               targetUserId: targetUserId || target?.id || null,
               targetHandle: !targetUserId && !target && handle.trim() ? handle.trim().replace(/^@/, '') : null,
               dismissible,
-            });
+            }));
             onSent?.(r);
             setTitle('');
             setBody('');
@@ -320,7 +389,7 @@ export function AdminUserPage({ id }: { id: string }) {
   const load = () =>
     bridge()
       .cloud.adminUserDetail(id)
-      .then(setD)
+      .then((r) => setD(cleanDetail(r)))
       .catch((err) => setError(err?.message || 'Couldn’t load this listener'));
   useEffect(() => {
     setD(null);

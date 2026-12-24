@@ -115,7 +115,7 @@ async function call<T>(task: string, input: Record<string, unknown>): Promise<T>
 export function aiError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err || '');
   const msg = raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').trim();
-  if (/fetch failed|network|ENOTFOUND|ECONN/i.test(msg)) return "Groove needs an internet connection.";
+  if (/fetch failed|failed to connect|unable to resolve|no address|network|ENOTFOUND|ECONN/i.test(msg)) return 'This needs an internet connection.';
   return msg || 'Groove AI hit a problem. Try again.';
 }
 

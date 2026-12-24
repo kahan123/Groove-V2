@@ -5,7 +5,7 @@ import { pauseSnippet, playSnippet, useSnippet } from '../engine/snippet';
 import { keepPicture, Sheet } from './picture';
 import { friendLink, Qr } from './qr';
 import { aiError, duoPicks, findSong, personality, resolveSongs, type Personality } from '../engine/ai';
-import { ago, agoText, asChatTrack, asTrack, cachedProfile, community, couldRetry, hoursText, isNetworkErr, lastLine, refreshBadges, social, socialError, syncNow, useBattlesCache, useBountiesCache, useChartsCache, useConversationsCache, useFeedCache, useFriendsCache, useNotificationsCache, useThreadCache, useTwinsCache, type Battle, type Bounty, type BountyAnswer, type Message, type Notice, type Person, type Profile, type Relation, type Suggestion, type Thread, type Anthem } from '../engine/social';
+import { ago, agoText, asChatTrack, asTrack, cachedProfile, keptProfile, community, couldRetry, hoursText, isNetworkErr, lastLine, refreshBadges, social, socialError, syncNow, useBattlesCache, useBountiesCache, useChartsCache, useConversationsCache, useFeedCache, useFriendsCache, useNotificationsCache, useThreadCache, useTwinsCache, type Battle, type Bounty, type BountyAnswer, type Message, type Notice, type Person, type Profile, type Relation, type Suggestion, type Thread, type Anthem } from '../engine/social';
 import { bridge, useEng } from '../engine/useEngine';
 import { Icon } from '../ui/icons';
 import { Art, Avatar, Confirm, cx, Empty, Modal, splitTitle, TextArea, useCompact, useMenu } from '../ui/kit';
@@ -344,11 +344,12 @@ export function ProfilePage({ id }: { id: string }) {
   const [picking, setPicking] = useState(false);
   const [sure, setSure] = useState<'remove' | 'block' | null>(null);
   const [report, setReport] = useState(false);
-  const load = (force = false) => social.profile(id, force).then((r) => (setP(r), setBio(r.user.bio), setError(''))).catch((err) => !cachedProfile(id) && setError(socialError(err)));
+  const load = (force = false) => social.profile(id, force).then((r) => (setP(r), setBio(r.user.bio), setError(''))).catch(async (err) => !(await keptProfile(id)) && setError(socialError(err)));
   useEffect(() => {
     setP(cachedProfile(id));
     setBio(cachedProfile(id)?.user.bio || '');
     setError('');
+    void keptProfile(id).then((k) => k && k.user.id === id && setP((now) => now || k));
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);

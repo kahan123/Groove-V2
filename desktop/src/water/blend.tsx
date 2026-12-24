@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import type { Track } from '../../electron/types';
 import { ai } from '../engine/ai';
 import { blends, type BlendInfo } from '../engine/follow';
-import { social, type Friend } from '../engine/social';
+import { read, useKept, write } from '../engine/keep';
+import { social, useFriendsCache, type Friend } from '../engine/social';
 import { bridge, useEng } from '../engine/useEngine';
 import { coverFor } from '../ui/ai';
 import { CountUp } from '../ui/effects';
@@ -16,20 +17,25 @@ type Open = { id?: string; name: string; people: string[]; matchPercent: number;
 
 export function BlendPage() {
   const e = useEng();
-  const [list, setList] = useState<BlendInfo[] | null>(null);
-  const [friends, setFriends] = useState<Friend[]>([]);
+  const kept = useKept<BlendInfo[]>('me:blends', blends.list, 0);
+  const list = kept.data ?? (kept.error ? [] : null);
+  const friends: Friend[] = useFriendsCache()?.friends || [];
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState('');
   const [making, setMaking] = useState(false);
-  const load = () => blends.list().then(setList).catch(() => setList((l) => l || []));
+  const load = async () => kept.reload();
   useEffect(() => {
-    void load();
-    void social.friends().then((f) => setFriends(f.friends)).catch(() => {});
+    void social.friends().catch(() => {});
   }, []);
   const see = async (b: BlendInfo) => {
     setBusy(b.id);
     try {
-      const r = await blends.open(b.id);
+      const mix = `me:blend:${b.id}`;
+      const r = await blends.open(b.id).then((x) => (write(mix, x), x)).catch(async (err) => {
+        const old = await read<Awaited<ReturnType<typeof blends.open>>>(mix);
+        if (old) return old.v;
+        throw err;
+      });
       setOpen({ id: b.id, name: r.name, people: r.people.map((p) => p.username), matchPercent: r.matchPercent, sharedArtists: r.sharedArtists, tracks: r.tracks, info: r });
     } catch (err: any) {
       e.notify(err?.message || 'That Blend didn’t open. Try again.');
@@ -120,7 +126,7 @@ export function BlendPage() {
       ) : (
         list && !list.length && <Empty icon="users" title="Blend starts with a friend" body="Add someone on Friends, then mix your music here." />
       )}
-      <GroupDialog open={making} friends={friends} onClose={() => setMaking(false)} onMade={(b) => (setMaking(false), setList((l) => [b, ...(l || [])]), e.notify('Everyone’s been asked. It fills up as they join.'))} />
+      <GroupDialog open={making} friends={friends} onClose={() => setMaking(false)} onMade={(b) => (setMaking(false), kept.put([b, ...(list || [])]), e.notify('Everyone’s been asked. It fills up as they join.'))} />
     </div>
   );
 }

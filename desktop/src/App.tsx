@@ -19,6 +19,8 @@ import { World } from './water/world';
 import { IconBtn, MenuHost, Modal } from './ui/kit';
 import { NavContext, type Nav, type PlayerPanel, type Route } from './ui/nav';
 import { AdminPage, AdminUserPage } from './ui/pages/admin';
+import { PageGuard } from './ui/ErrorBoundary';
+import { tidy } from './engine/keep';
 import { DetailPage, DislikedPage, LibraryPage, PublicPage, SearchPage } from './water/pages';
 import { bridge } from './engine/useEngine';
 
@@ -202,6 +204,11 @@ function Shell() {
         return <AdminUserPage id={route.id} />;
     }
   })();
+  useEffect(() => {
+    // Old kept pages make room, once Groove has settled.
+    const t = setTimeout(() => void tidy(), 20_000);
+    return () => clearTimeout(t);
+  }, []);
   const hasTrack = !!e.currentTrack;
   const state = useRef({ playerOpen, playerPanel, stack });
   state.current = { playerOpen, playerPanel, stack };
@@ -253,13 +260,20 @@ function Shell() {
           <>
             <main ref={mainRef} className={`page scroll fixed inset-0 z-[2] ${route.name === 'home' ? 'at-home' : route.name === 'hooks' ? 'at-hooks' : ''}`} style={{ visibility: playerOpen && hasTrack ? 'hidden' : undefined }}>
               <div key={JSON.stringify(route)} className={`page-in ${route.name === 'home' ? 'is-home' : ''} ${route.name === 'hooks' ? 'h-full' : ''}`}>
-                {page}
+                <PageGuard name={route.name} onHome={() => go({ name: 'home' })}>
+                  {page}
+                </PageGuard>
               </div>
             </main>
-            {stack.length > 1 && !playerOpen && !['home', 'explore', 'hooks', 'library', 'more'].includes(route.name) && <IconBtn icon="chevronLeft" label="Back" size={52} iconSize={30} onClick={back} className="!fixed left-4 top-3 z-[61] max-[859px]:left-1 max-[859px]:top-[calc(4px+var(--sat))]" />}
-            <AccountPanel />
-            <Notes />
-            {playerOpen && hasTrack ? <Player /> : <Dock />}
+            {stack.length > 1 && !playerOpen && !['home', 'explore', 'hooks', 'library', 'more'].includes(route.name) && <IconBtn icon="chevronLeft" label="Back" size={52} iconSize={30} onClick={back} className="back-btn !fixed left-4 top-3 z-[61] max-[859px]:left-2 max-[859px]:top-[calc(4px+var(--sat))]" />}
+            {!playerOpen && route.name !== 'home' && route.name !== 'hooks' && <span className="top-shade" aria-hidden />}
+            <PageGuard name="account" onBreak={() => setAccountOpen(false)}>
+              <AccountPanel />
+            </PageGuard>
+            <PageGuard name="notes" onBreak={() => {}}>
+              <Notes />
+            </PageGuard>
+            <PageGuard name="player" onBreak={() => setPlayerOpen(false)}>{playerOpen && hasTrack ? <Player /> : <Dock />}</PageGuard>
           </>
         )}
         <AskBar open={asking && !!e.vault?.account.token} onClose={() => setAsking(false)} />

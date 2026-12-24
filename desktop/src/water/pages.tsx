@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ArtistDetail, CategoryDetail, LibrarySortOrder, Playlist, PublicPlaylist, PublicPlaylistSummary, SearchFilter, SearchResultBundle, Track } from '../../electron/types';
 import { aiError } from '../engine/ai';
+import { read, useKept, write } from '../engine/keep';
 import { bridge, useEng } from '../engine/useEngine';
 import { Icon } from '../ui/icons';
 import { Art, Confirm, cx, Empty, fmtLong, relTime, SkRows, splitTitle, useCompact, useMenu } from '../ui/kit';
@@ -142,14 +143,20 @@ export function SearchPage({ focus, q: asked }: { focus?: number; q?: string }) 
     const me = ++turn.current;
     setQ(s);
     setBusy(true);
+    // The same search as before shows its last answer while the new one is on its way.
+    const kept = `find:${f}:${s.toLowerCase()}`;
+    const old = await read<SearchResultBundle>(kept);
+    if (me !== turn.current) return;
+    if (old) setRes(old.v), setSugs([]);
     try {
       const r = await bridge().music.search(s, f);
+      write(kept, r);
       if (me !== turn.current) return;
       setRes(r);
       setSugs([]);
       e.setVault(await bridge().vault.recordSearch(s));
     } catch {
-      if (me === turn.current) e.notify('Search didn’t get through. Check your connection.');
+      if (me === turn.current) e.notify(old ? 'You’re offline. These are the results from last time.' : 'Search didn’t get through. Check your connection.');
     } finally {
       if (me === turn.current) setBusy(false);
     }
@@ -311,15 +318,13 @@ export function PublicTile({ p, note }: { p: PublicPlaylistSummary; note?: strin
 function PublicShelf() {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<'steals' | 'new'>('steals');
-  const [list, setList] = useState<PublicPlaylistSummary[] | null>(null);
+  const [asked, setAsked] = useState('');
   useEffect(() => {
-    let live = true;
-    const t = setTimeout(() => bridge().cloud.publicPlaylists(q, sort).then((r) => live && setList(r)).catch(() => live && setList([])), q ? 350 : 0);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [q, sort]);
+    const t = setTimeout(() => setAsked(q), q ? 350 : 0);
+    return () => clearTimeout(t);
+  }, [q]);
+  const kept = useKept<PublicPlaylistSummary[]>(`public:${sort}:${asked.toLowerCase()}`, () => bridge().cloud.publicPlaylists(asked, sort));
+  const list = kept.data ?? (kept.error ? [] : null);
   if (!q && list && !list.length) return null;
   return (
     <section>
@@ -354,45 +359,32 @@ export function DetailPage({ view }: { view: DetailView }) {
   const nav = useNav();
   const menu = useMenu();
   const pm = usePlaylistMenu();
-  const [data, setData] = useState<Loaded | null>(null);
-  const [error, setError] = useState(false);
   const local = view.kind === 'playlist' ? e.vault?.playlists.find((p) => p.id === view.id) || null : null;
-  const key = JSON.stringify(view);
-  const load = useCallback(() => {
-    if (view.kind === 'playlist') return;
-    let live = true;
-    setData(null);
-    setError(false);
-    (async () => {
-      try {
-        if (view.kind === 'collection') {
-          const c = await bridge().music.getBrowseCollection(view.browseId);
-          live && setData({ title: c.title || view.title || '', subtitle: c.subtitle, artworkUrl: c.artworkUrl || view.artworkUrl, tracks: c.tracks });
-        } else if (view.kind === 'artist') {
-          const a = await bridge().music.getArtistDetail(view.browseId);
-          live && setData({ title: a.name, subtitle: a.subscriberCount ? `${a.subscriberCount} subscribers` : '', artworkUrl: a.artworkUrl, tracks: a.topTracks, artist: a });
-        } else {
-          const c = await bridge().music.getCategoryDetail(view.browseId, view.params, view.title);
-          live && setData({ title: c.title || view.title || '', subtitle: '', tracks: [], category: c });
-        }
-      } catch {
-        live && setError(true);
+  // An album, artist or mood you've opened before is there at once, also without internet.
+  const kept = useKept<Loaded>(
+    view.kind === 'playlist' ? null : `page:${view.kind}:${view.browseId}:${view.kind === 'category' ? view.params || '' : ''}`,
+    async () => {
+      if (view.kind === 'collection') {
+        const c = await bridge().music.getBrowseCollection(view.browseId);
+        return { title: c.title || view.title || '', subtitle: c.subtitle, artworkUrl: c.artworkUrl || view.artworkUrl, tracks: c.tracks };
       }
-    })();
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  useEffect(() => load(), [load]);
+      if (view.kind === 'artist') {
+        const a = await bridge().music.getArtistDetail(view.browseId);
+        return { title: a.name, subtitle: a.subscriberCount ? `${a.subscriberCount} subscribers` : '', artworkUrl: a.artworkUrl, tracks: a.topTracks, artist: a };
+      }
+      const c = await bridge().music.getCategoryDetail((view as { browseId: string }).browseId, (view as { params?: string | null }).params, 'title' in view ? view.title : undefined);
+      return { title: c.title || ('title' in view ? view.title : '') || '', subtitle: '', tracks: [], category: c };
+    },
+    30 * 60_000
+  );
   // A playlist edited together: pick up what the others added since last time.
   useEffect(() => {
     if (local?.sourceProvider === 'shared') void e.freshen(local.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [local?.id]);
-  const d: Loaded | null = local ? { title: local.name, subtitle: local.description || '', tracks: local.tracks, artworkUrl: local.artworkUrl } : data;
+  const d: Loaded | null = local ? { title: local.name, subtitle: local.description || '', tracks: local.tracks, artworkUrl: local.artworkUrl } : kept.data;
   if (view.kind === 'playlist' && !local) return <Empty icon="library" title="This playlist is gone" body="It may have been deleted on another device." action="Back to your library" onAction={() => nav.go({ name: 'library' })} />;
-  if (error) return <Empty icon="wifiOff" title="This didn’t load" body="Check your connection, then try again." action="Try again" onAction={() => load()} />;
+  if (kept.error) return <Empty icon="wifiOff" title="This didn’t load" body="Check your connection, then try again." action="Try again" onAction={kept.reload} />;
   if (view.kind === 'category')
     return (
       <div>
@@ -553,20 +545,12 @@ function Public({ playlist }: { playlist: Playlist }) {
 export function PublicPage({ id }: { id: string }) {
   const e = useEng();
   const nav = useNav();
-  const [pl, setPl] = useState<PublicPlaylist | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const kept = useKept<PublicPlaylist>(`public1:${id}`, () => bridge().cloud.publicPlaylist(id).catch((err) => Promise.reject(new Error(aiError(err)))));
+  const pl = kept.data;
+  const error = kept.error;
   const [busy, setBusy] = useState(false);
   const [got, setGot] = useState<string | null>(null);
   const [report, setReport] = useState(false);
-  useEffect(() => {
-    let live = true;
-    setPl(null);
-    setError(null);
-    bridge().cloud.publicPlaylist(id).then((r) => live && setPl(r)).catch((err) => live && setError(aiError(err)));
-    return () => {
-      live = false;
-    };
-  }, [id]);
   if (error) return <Empty icon="library" title="This playlist isn’t public any more" body={error} />;
   if (!pl) return <SkRows count={8} />;
   const steal = async () => {
@@ -575,7 +559,7 @@ export function PublicPage({ id }: { id: string }) {
       const r = await bridge().cloud.stealPlaylist(pl.publicId);
       e.setVault(r.vault);
       setGot(r.playlistId);
-      setPl({ ...pl, steals: r.steals });
+      kept.put({ ...pl, steals: r.steals });
       e.notify(`${pl.name} is yours now`);
     } catch (err) {
       e.notify(aiError(err));

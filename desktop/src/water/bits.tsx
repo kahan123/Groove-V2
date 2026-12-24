@@ -48,12 +48,14 @@ function chosenHue(argb?: number): number | null {
   if (d < 0.02) return null;
   return Math.round(60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4));
 }
-export function Avatar({ name, size = 36, online, argb, className = '' }: { name: string; size?: number; online?: boolean; /** The colour they picked for themselves. */ argb?: number; tone?: 'bronze' | 'cream' | 'mocha'; className?: string }) {
-  const h = chosenHue(argb) ?? hue(name.trim().toLowerCase() || 'g');
+export function Avatar({ name, size = 36, online, argb, className = '' }: { name?: string | null; size?: number; online?: boolean; /** The colour they picked for themselves. */ argb?: number; tone?: 'bronze' | 'cream' | 'mocha'; className?: string }) {
+  // Old accounts can lack a name; a picture must never break the page it is on.
+  const who = String(name || '').trim();
+  const h = chosenHue(argb) ?? hue(who.toLowerCase() || 'g');
   return (
     <span className={cx('blob hk relative grid flex-none place-items-center rounded-full text-white', className)} style={{ width: size, height: size, fontSize: size * 0.46, ['--h' as string]: h }}>
       {online && <i className="here-dot" aria-hidden />}
-      <span className="relative" style={{ translate: '0 .05em' }}>{(name.trim()[0] || 'G').toUpperCase()}</span>
+      <span className="relative" style={{ translate: '0 .05em' }}>{(who[0] || 'G').toUpperCase()}</span>
     </span>
   );
 }

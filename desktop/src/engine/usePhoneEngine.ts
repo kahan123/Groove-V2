@@ -6,6 +6,7 @@ import { isGone, jamDo, joinRoom } from './jam';
 import { blends, carried, leftElsewhere, refreshFollowed, type CarryOn } from './follow';
 import { nowMine, runSmartOffline } from './smartOffline';
 import { runClock } from './clock';
+import { read, write } from './keep';
 import { frame, pushFrame } from './frame';
 import type { Engine } from './useEngine';
 import { themeOf } from './useEngine';
@@ -102,12 +103,9 @@ export function usePhoneEngine(): Engine {
     setHomeError(null);
     try {
       const shelves = await B().music.getHomeFeed();
+      if (!shelves.length) throw new Error('Nothing came through.');
       setHomeShelves(shelves);
-      try {
-        localStorage.setItem('groove.home', JSON.stringify(shelves));
-      } catch {
-        /* Full: it loads again next time. */
-      }
+      write('home', shelves);
     } catch (e) {
       setHomeError((e as Error).message);
     } finally {
@@ -115,16 +113,14 @@ export function usePhoneEngine(): Engine {
     }
   }, []);
   useEffect(() => {
-    try {
-      // Last time's covers stand there while today's are on their way.
-      const old = JSON.parse(localStorage.getItem('groove.home') || 'null');
-      if (old?.length) setHomeShelves(old), setLoadingHome(false);
-    } catch {
-      /* Nothing kept. */
-    }
+    const moods = () => B().music.getMoodCategories().then((m) => (setMoods(m), write('moods', m))).catch(() => {});
+    // Last time's covers stand there while today's are on their way.
+    void read<HomeShelf[]>('home').then((old) => old?.v.length && (setHomeShelves((now) => (now.length ? now : old.v)), setLoadingHome(false)));
+    void read<BrowseCategory[]>('moods').then((old) => old?.v.length && setMoods((now) => (now.length ? now : old.v)));
     void loadHome();
-    void B().music.getMoodCategories().then(setMoods).catch(() => {});
-    const back = () => (void loadHome(), void B().music.getMoodCategories().then(setMoods).catch(() => {}));
+    void moods();
+    localStorage.removeItem('groove.home');
+    const back = () => (void loadHome(), void moods());
     addEventListener('online', back);
     return () => removeEventListener('online', back);
   }, [loadHome]);

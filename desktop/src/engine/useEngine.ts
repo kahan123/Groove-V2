@@ -28,6 +28,7 @@ import { type AlbumDye, GrooveAudioDspEngine, extractAlbumDye } from '../audio/d
 import { exportTrackAsId3Mp3 } from '../audio/mp3Exporter';
 import { BeatLock, deckMixAt, planMix, type DeckMix, type MixPlan } from '../audio/mixPlan';
 import { runClock } from './clock';
+import { read, write } from './keep';
 import { frame, pushFrame } from './frame';
 import { mapSong } from './songMap';
 import { around, shuffled, unshuffled } from './queueOrder';
@@ -216,7 +217,10 @@ export function useEngine() {
     setLoadingHome(true);
     setHomeError(null);
     try {
-      setHomeShelves(await bridge().music.getHomeFeed());
+      const shelves = await bridge().music.getHomeFeed();
+      if (!shelves.length) throw new Error('Nothing came through.');
+      setHomeShelves(shelves);
+      write('home', shelves);
     } catch (e: any) {
       setHomeError(e?.message || 'Could not reach the catalogue');
     } finally {
@@ -260,8 +264,11 @@ export function useEngine() {
     bridge().window.isMaximized().then(setMaximized);
     const unsubWin = bridge().window.onWindowState(setMaximized);
     const unsubUpdate = bridge().cloud.onUpdateRequired((info) => setMandatoryUpdate(info));
+    // Last time's covers and moods stand there while today's are on their way.
+    void read<HomeShelf[]>('home').then((old) => old?.v.length && (setHomeShelves((now) => (now.length ? now : old.v)), setLoadingHome(false)));
+    void read<BrowseCategory[]>('moods').then((old) => old?.v.length && setMoodCategories((now) => (now.length ? now : old.v)));
     void loadHome();
-    bridge().music.getMoodCategories().then(setMoodCategories).catch(() => {});
+    bridge().music.getMoodCategories().then((m) => (setMoodCategories(m), write('moods', m))).catch(() => {});
     bridge().accounts.getStatus().then(setAccountsStatus).catch(() => {});
     bridge()
       .cloud.checkVersion()

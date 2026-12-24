@@ -56,6 +56,23 @@ export default async function handler(req, res) {
         if (!body.events && !body.type && !body.event) return res.status(200).json({ saved: !!handoff });
       }
 
+      // Something in the app broke. Only what broke and where is kept, for 30 days.
+      if (body.crash) {
+        const c = body.crash;
+        const line = (v, n) => String(v || '').slice(0, n);
+        await db.collection('app_crashes').insertOne({
+          userId: actor.actorId,
+          message: line(c.message, 300) || 'Unknown',
+          page: line(c.where, 60),
+          stack: line(c.stack, 4000),
+          platform: detectClientPlatform(req),
+          version: line(req.headers['x-groove-version-name'], 30),
+          at: Date.now(),
+          expireAt: expiresIn(30),
+        });
+        return res.status(200).json({ ok: true });
+      }
+
       const rawList = Array.isArray(body.events)
         ? body.events
         : body.type

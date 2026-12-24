@@ -11,6 +11,7 @@ const EXPIRING = [
   ['notifications', 'createdAt', 120],
   ['snatches', 'at', 365],
   ['jam_rooms', 'updatedAt', 1],
+  ['app_crashes', 'at', 30],
 ];
 
 /** Records saved before expireAt existed. Runs on about one cold start in thirty. */

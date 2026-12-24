@@ -846,6 +846,13 @@ export function Toasts() {
 /** Said once, quietly, for as long as it's true. */
 export function Offline() {
   const [off, setOff] = useState(!navigator.onLine);
+  // After a few seconds only a small sign stays, so it never sits on what you're reading.
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    if (!off) return setSmall(false);
+    const t = setTimeout(() => setSmall(true), 4500);
+    return () => clearTimeout(t);
+  }, [off]);
   useEffect(() => {
     const f = () => setOff(!navigator.onLine);
     addEventListener('online', f);
@@ -856,9 +863,10 @@ export function Offline() {
     };
   }, []);
   return off ? (
-    <p role="status" className="offline">
-      No internet. Songs saved on this device still play.
-    </p>
+    <button type="button" role="status" className={`offline${small ? ' small' : ''}`} aria-label="No internet. Songs saved on this device still play." onClick={() => setSmall((s) => !s)}>
+      <Icon name="wifiOff" size={17} />
+      <span>No internet. Songs saved on this device still play.</span>
+    </button>
   ) : null;
 }
 export function LoadingScreen() {
