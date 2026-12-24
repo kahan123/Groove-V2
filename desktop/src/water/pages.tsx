@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ArtistDetail, CategoryDetail, LibrarySortOrder, Playlist, PublicPlaylist, PublicPlaylistSummary, SearchFilter, SearchResultBundle, Track } from '../../electron/types';
 import { aiError } from '../engine/ai';
 import { read, useKept, write } from '../engine/keep';
+import { soon } from '../engine/soon';
 import { bridge, useEng } from '../engine/useEngine';
 import { Icon } from '../ui/icons';
-import { Art, Confirm, cx, Empty, fmtLong, relTime, SkRows, splitTitle, useCompact, useMenu } from '../ui/kit';
+import { Art, Confirm, cx, Empty, fmtLong, relTime, SkRows, splitTitle, useCompact, useMenu, songCount } from '../ui/kit';
 import { useNav, type DetailView, type LibFilter } from '../ui/nav';
 import { FollowArtistButton, FollowedArtistsView, PublicCover, ReportDialog } from './dialogs';
 import { openShelfItem, PlaylistThumb, sourceLabel } from '../ui/tracks';
@@ -192,6 +193,8 @@ export function SearchPage({ focus, q: asked }: { focus?: number; q?: string }) 
   const other = res ? [...res.albums, ...res.playlists] : [];
   const nothing = res && !res.songs.length && !other.length && !res.artists.length && !top;
   const songs = res?.songs || [];
+  const likely = ([top?.track, songs[0], songs[1]].filter(Boolean) as Track[]).filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i).slice(0, 2);
+  useEffect(() => likely.forEach((t) => soon(t)), [likely.map((t) => t.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const box = (
     <div className="mb-5">
@@ -409,7 +412,7 @@ export function DetailPage({ view }: { view: DetailView }) {
         title={d?.title || ('title' in view ? view.title : '') || ' '}
         sub={
           <>
-            {[d?.subtitle?.replace(/ [•·] /g, ', '), tracks.length ? `${tracks.length} songs` : null, total ? fmtLong(total) : null].filter(Boolean).join(', ')}
+            {[d?.subtitle?.replace(/ [•·] /g, ', '), tracks.length ? songCount(tracks.length) : null, total ? fmtLong(total) : null].filter(Boolean).join(', ')}
             {local?.sourceProvider === 'shared' ? '. Edited together.' : local?.sourceProvider === 'blend' ? '. Changes every week.' : local?.lastSyncedAt ? `, refreshed ${relTime(local.lastSyncedAt)}` : ''}
             {view.kind === 'artist' && d && (
               <span className="mt-3 block">
@@ -459,7 +462,7 @@ export function DetailPage({ view }: { view: DetailView }) {
                     const back = [...local.tracks];
                     const out = new Set(ts.map((t) => t.id));
                     e.setVault(await bridge().vault.setPlaylistTracks(local.id, local.tracks.filter((t) => !out.has(t.id))));
-                    e.notify(`Took out ${ts.length} songs`, 'Undo', () => void bridge().vault.setPlaylistTracks(local.id, back).then(e.setVault));
+                    e.notify(`Took out ${songCount(ts.length)}`, 'Undo', () => void bridge().vault.setPlaylistTracks(local.id, back).then(e.setVault));
                   }
                 : undefined
             }
@@ -577,7 +580,7 @@ export function PublicPage({ id }: { id: string }) {
         sub={
           <>
             {pl.description && <span className="mb-1 block">{pl.description}</span>}
-            By {pl.ownerName}, {pl.trackCount} songs. {stolen(pl.steals)}
+            By {pl.ownerName}, {songCount(pl.trackCount)}. {stolen(pl.steals)}
             {pl.trophies ? `, won ${pl.trophies === 1 ? 'a battle' : `${pl.trophies} battles`}` : ''}
             {pl.remixes ? `, remixed ${pl.remixes === 1 ? 'once' : `${pl.remixes} times`}` : ''}.
             {pl.remixOf && (
@@ -912,7 +915,7 @@ export function LibraryPage({ filter = 'playlists', folder }: { filter?: LibFilt
               Shuffle
             </Btn>
             <span className="text-[15px] ink2">
-              {list.length} songs, {fmtLong(list.reduce((s, t) => s + (t.durationMs || 0), 0))}
+              {songCount(list.length)}, {fmtLong(list.reduce((s, t) => s + (t.durationMs || 0), 0))}
             </span>
             {filter === 'liked' && v.dislikedTracks.length > 0 && (
               <Btn kind="ghost" size="sm" onClick={() => nav.go({ name: 'disliked' })}>
@@ -927,12 +930,12 @@ export function LibraryPage({ filter = 'playlists', folder }: { filter?: LibFilt
               filter === 'liked'
                 ? async (ts) => {
                     for (const t of ts) e.setVault(await bridge().vault.toggleLike(t));
-                    e.notify(`Took ${ts.length} songs out of Liked`);
+                    e.notify(`Took ${songCount(ts.length)} out of Liked`);
                   }
                 : filter === 'downloads'
                   ? async (ts) => {
                       for (const t of ts) e.setVault(await bridge().music.toggleOfflineDownload(t));
-                      e.notify(`Freed up ${ts.length} songs`);
+                      e.notify(`Freed up ${songCount(ts.length)}`);
                     }
                   : undefined
             }
@@ -965,7 +968,7 @@ function Found({ q }: { q: string }) {
       {(pls.length > 0 || albums.length > 0) && (
         <div className="tiles mb-5">
           {pls.slice(0, 12).map((p) => (
-            <CoverCard key={p.id} art={p.artworkUrl || p.tracks[0]?.artworkUrl} seed={p.id} name={p.name} note={`${p.tracks.length} songs`} cover={<PlaylistThumb p={p} className="h-full w-full" radius={13} />} onClick={() => nav.go({ name: 'detail', view: { kind: 'playlist', id: p.id } })} />
+            <CoverCard key={p.id} art={p.artworkUrl || p.tracks[0]?.artworkUrl} seed={p.id} name={p.name} note={songCount(p.tracks.length)} cover={<PlaylistThumb p={p} className="h-full w-full" radius={13} />} onClick={() => nav.go({ name: 'detail', view: { kind: 'playlist', id: p.id } })} />
           ))}
           {albums.slice(0, 12).map((a) => (
             <CoverCard key={a.id} art={a.artworkUrl} seed={a.id} name={a.title} note={a.artist} onClick={() => nav.go({ name: 'detail', view: { kind: 'collection', browseId: a.id, title: a.title, artworkUrl: a.artworkUrl } })} />
@@ -996,7 +999,7 @@ export function DislikedPage() {
               onClick={async () => {
                 const all = [...list];
                 await flip(all);
-                e.notify(`${all.length} songs are back`, 'Undo', () => void flip(all));
+                e.notify(`${songCount(all.length)} back`, 'Undo', () => void flip(all));
               }}
             >
               Bring them all back

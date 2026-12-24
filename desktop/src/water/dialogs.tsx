@@ -11,7 +11,7 @@ import { bridge, useEng } from '../engine/useEngine';
 import { coverFor } from '../ui/ai';
 import { isGrooveCover, PorcelainCover } from '../ui/cover';
 import { Icon } from '../ui/icons';
-import { Art, Avatar, cx, Empty, Mosaic, splitTitle } from '../ui/kit';
+import { Art, Avatar, cx, Empty, Mosaic, splitTitle, songCount } from '../ui/kit';
 import { useNav, type SendTarget } from '../ui/nav';
 import { PlaylistThumb } from '../ui/tracks';
 import { Mirror } from './mirror';
@@ -53,7 +53,7 @@ export function AddToPlaylistDialog({ track: what, onClose }: { track: Track | T
                 <PlaylistThumb p={p} className="h-[50px] w-[50px]" radius={12} />
                 <span className="min-w-0 flex-1">
                   <b className="block truncate1 text-[16.5px] font-semibold">{p.name}</b>
-                  <span className="text-[14.5px] ink2">{has ? 'Already in here' : `${p.tracks.length} songs`}</span>
+                  <span className="text-[14.5px] ink2">{has ? 'Already in here' : songCount(p.tracks.length)}</span>
                 </span>
               </button>
             );

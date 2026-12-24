@@ -159,14 +159,23 @@ class NewPipeStreamResolver @Inject constructor(
         }
     }
 
+    /** One look-up per song at a time: whoever asks meanwhile waits for that answer instead of asking again. */
+    private val turns = ConcurrentHashMap<String, Any>()
+
     private fun resolveInternal(
         videoId: String,
         forceRefresh: Boolean,
         preferM4aForExport: Boolean = false,
     ): Result<ResolvedStream> {
+        val asked = System.currentTimeMillis()
+        return synchronized(turns.getOrPut(videoId) { Any() }) { lookUp(videoId, forceRefresh, preferM4aForExport, asked) }
+    }
+
+    private fun lookUp(videoId: String, forceRefresh: Boolean, preferM4aForExport: Boolean, asked: Long): Result<ResolvedStream> {
         val now = System.currentTimeMillis()
         val cacheKey = if (preferM4aForExport) "${videoId}_m4a" else videoId
-        if (!forceRefresh) {
+        // A fresh one that arrived while this was waiting is as good as a new one.
+        if (!forceRefresh || (streamCache[cacheKey]?.resolvedAtMs ?: 0L) > asked) {
             val cached = streamCache[cacheKey]
             if (cached != null && !cached.isExpired(now)) {
                 if (!preferM4aForExport) _lastResolvedStream.value = cached

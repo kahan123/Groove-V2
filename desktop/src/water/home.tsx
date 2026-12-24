@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Track } from '../../electron/types';
+import { soon } from '../engine/soon';
 import { bridge, useEng } from '../engine/useEngine';
-import { Empty, splitTitle } from '../ui/kit';
+import { Empty, splitTitle, songCount } from '../ui/kit';
 import { useNav } from '../ui/nav';
 import { PlaylistThumb } from '../ui/tracks';
 import { Btn, PlayDrop, Segmented, Spinner } from './parts';
@@ -68,6 +69,12 @@ export function HomePage() {
     setFocus(wrap(at.current));
   };
   const song = list[wrap(focus)];
+  useEffect(() => {
+    // The cover you stop at is probably the one you'll play.
+    const t = setTimeout(() => soon(song), 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [song?.id]);
   const here = !!song && e.currentTrack?.id === song.id;
   const start = () => song && (here ? nav.openPlayer() : void e.play(song, list, 'USER', mood === 'you' ? 'For you' : MOODS.find((m) => m.id === mood)!.label).then(() => nav.openPlayer()));
 
@@ -186,7 +193,7 @@ export function HomePage() {
                 <PlaylistThumb p={p} className="h-[76px] w-[76px]" radius={20} />
                 <span className="min-w-0">
                   <b className="block truncate1 text-[20px] font-semibold">{p.name}</b>
-                  <span className="text-[16px] ink2">{p.tracks.length} songs</span>
+                  <span className="text-[16px] ink2">{songCount(p.tracks.length)}</span>
                 </span>
               </button>
             ))}

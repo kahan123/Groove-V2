@@ -41,6 +41,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
 
+/** About fifteen seconds of a song: enough to start on while the rest arrives. */
+private const val FIRST_BYTES = 280_000L
+
 /**
  * A second, small player for parts of songs: lyric clips in chats and the Hooks feed. It never
  * touches the queue; the main player is paused while a part plays, and starting the main player
@@ -249,6 +252,12 @@ class SnippetPlayer @Inject constructor(
         }
     }
 
+    /** A song you'll probably press next: its address and first seconds, so it starts at once. */
+    suspend fun begin(trackId: String) {
+        resolver.resolveStream(trackId).getOrThrow()
+        read(trackId, FIRST_BYTES)
+    }
+
     private suspend fun load(slot: Slot, r: Request, autoplay: Boolean) {
         // Resolve audio + video in one YouTube fetch whenever video is requested.
         val (_, resolvedVideoUrl) = if (r.videoHeight != null) {
@@ -399,13 +408,18 @@ class SnippetPlayer @Inject constructor(
      */
     suspend fun warm(track: Track, endMs: Long = 90_000L) = withContext(Dispatchers.IO) {
         val maxBytes = ((endMs + 10_000L).coerceAtLeast(30_000L) * 28L).coerceIn(1_200_000L, 4_200_000L)
+        read(track.id, maxBytes)
+    }
+
+    /** Reads the start of a song into the cache. */
+    private suspend fun read(trackId: String, bytes: Long) = withContext(Dispatchers.IO) {
         runCatching {
             val ds = cacheManager.createCacheDataSourceFactory().createDataSource() as CacheDataSource
             val spec = DataSpec.Builder()
-                .setUri(Uri.parse("groove://track/${track.id}"))
+                .setUri(Uri.parse("groove://track/$trackId"))
                 .setPosition(0L)
-                .setLength(maxBytes)
-                .setKey("track_${track.id}")
+                .setLength(bytes)
+                .setKey("track_$trackId")
                 .build()
             CacheWriter(ds, spec, null, null).cache()
         }

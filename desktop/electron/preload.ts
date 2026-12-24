@@ -118,6 +118,8 @@ export interface GrooveDesktopBridge {
     videoUrl: (videoId: string, maxHeight: number) => Promise<string>;
     /** Reads a song (and its video picture, with a height) into the cache so any part starts at once. */
     warm: (track: Track, videoHeight?: number) => Promise<boolean>;
+    /** Finds a song's address ahead of time, so it starts at once when you press it. */
+    soon?: (track: Track) => Promise<unknown>;
     /** The album-audio version of a music video, or null. */
     findAlbumAudio: (track: Track) => Promise<Track | null>;
     /** `quiet`: Groove chose the song itself; a phone then waits for Wi-Fi. */
@@ -307,6 +309,7 @@ const api: GrooveDesktopBridge = {
     heatmapHook: (videoId, durationMs) => invoke('music:heatmapHook', videoId, durationMs),
     videoUrl: (videoId, maxHeight) => invoke('music:videoUrl', videoId, maxHeight),
     warm: (track, videoHeight) => invoke('music:warm', track, videoHeight),
+    soon: (track) => invoke('music:soon', track),
     findAlbumAudio: (track) => invoke('music:albumAudio', track),
     toggleOfflineDownload: (track) => invoke('music:toggleDownload', track),
     readDownloadedBytes: (trackId) => invoke('music:readDownloadedBytes', trackId),

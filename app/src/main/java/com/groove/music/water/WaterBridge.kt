@@ -393,6 +393,7 @@ class WaterBridge(
             "part" -> app.snippets().play(s(0), a.getJSONObject(1).track(), a.optLong(2), a.optLong(3))
             "partReady" -> app.snippets().preload(s(0), a.getJSONObject(1).track(), a.optLong(2), a.optLong(3))
             "partWarm" -> app.snippets().prefetch(a.getJSONObject(0).track(), null, a.optLong(1, 90_000))
+            "soon" -> app.snippets().begin(s(0))
             "partPause" -> app.snippets().pause()
             "partResume" -> app.snippets().resume()
             "partAgain" -> app.snippets().replay()

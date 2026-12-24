@@ -10,7 +10,7 @@ import { clipSeconds } from './dialogs';
 import { interleave } from '../ui/ai';
 import { say, useRunner } from '../ui/ask';
 import { Icon } from '../ui/icons';
-import { Art, cx, Empty, fmtLong, fmtTime, splitTitle } from '../ui/kit';
+import { Art, cx, Empty, fmtLong, fmtTime, splitTitle, songCount } from '../ui/kit';
 import { useNav } from '../ui/nav';
 import { PlaylistThumb } from '../ui/tracks';
 import { Btn, Chip, Field, IconBtn, Slider, Spinner } from './parts';
@@ -55,7 +55,7 @@ export function QueueSheet() {
   return (
     <div>
       <p className="m-0 mb-4 text-[15px] ink2">
-        {up.length ? `${up.length} songs, ${fmtLong(total)}. The last one ends around ${over}.` : 'Nothing after this one yet.'}
+        {up.length ? `${songCount(up.length)}, ${fmtLong(total)}. The last one ends around ${over}.` : 'Nothing after this one yet.'}
       </p>
       {e.aiOn && up.length > 0 && (
         <div className="mb-4 flex items-center gap-2.5">

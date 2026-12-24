@@ -541,6 +541,11 @@ function registerIpc() {
     if (videoHeight) await mediaServer.warmVideo(track.id, Number(videoHeight)).catch(() => null);
     return true;
   });
+  answer('music:soon', async (_, track: Track) => {
+    if (track?.sourceType !== 'STREAM' || !track.id) return false;
+    await innertube.resolveAudioStream(track.id, false, track.title, track.artist, store.getState().settings.qualityPreference || 'HIGHEST_OPUS');
+    return true;
+  });
   answer('music:videoUrl', (_, videoId: string, maxHeight: number) => mediaServer.getVideoUrl(String(videoId), Number(maxHeight) || 360));
 
   answer('music:toggleDownload', async (_, track: Track) => {

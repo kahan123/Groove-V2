@@ -8,7 +8,6 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -58,25 +57,7 @@ class PlayerCacheManager @Inject constructor(
 
         val defaultUpstreamFactory = DefaultDataSource.Factory(context, okHttpFactory)
 
-        val resolvingFactory = ResolvingDataSource.Factory(
-            defaultUpstreamFactory,
-            object : ResolvingDataSource.Resolver {
-                override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
-                    val uri = dataSpec.uri
-                    if (uri.scheme == "groove") {
-                        val videoId = uri.lastPathSegment
-                            ?: throw IOException("Missing track id in URI: $uri")
-                        val resolved = streamResolver.resolveStreamBlocking(videoId)
-                            ?: throw IOException("Unable to resolve stream URL for $videoId")
-                        return dataSpec.buildUpon()
-                            .setUri(Uri.parse(resolved.url))
-                            .setKey("track_$videoId")
-                            .build()
-                    }
-                    return dataSpec
-                }
-            },
-        )
+        val resolvingFactory = DataSource.Factory { SongSource(defaultUpstreamFactory.createDataSource(), streamResolver) }
 
         return CacheDataSource.Factory()
             .setCache(simpleCache)

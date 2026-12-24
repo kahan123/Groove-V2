@@ -16,6 +16,7 @@ export function fmtTime(ms: number): string {
   const ss = String(s % 60).padStart(2, '0');
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
+export const songCount = (n: number) => (n === 1 ? '1 song' : `${n} songs`);
 export function fmtLong(ms: number): string {
   const m = Math.round(ms / 60000);
   return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`;

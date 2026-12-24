@@ -1,5 +1,6 @@
 import React, { useContext, useRef, useState } from 'react';
 import type { HomeShelfItem, Track } from '../../electron/types';
+import { soon } from '../engine/soon';
 import { useEng } from '../engine/useEngine';
 import { HeartBtn } from '../ui/effects';
 import { Icon } from '../ui/icons';
@@ -25,6 +26,7 @@ export function Row({ t, list, index, from, onRemove, draggable, onDragStart, on
     <div
       className={cx('card row group surface flex h-[66px] items-center gap-3.5 pl-2 pr-1.5', here && 'here', over && 'over')}
       style={{ ...style, opacity: e.dislikedSet.has(t.id) ? 0.45 : undefined }}
+      onPointerDown={() => soon(t, true)}
       onDoubleClick={play}
       onContextMenu={(ev) => (ev.preventDefault(), menu(ev, items(t, { onRemove })))}
       draggable={draggable}
@@ -69,7 +71,7 @@ export function Tile({ item, onOpen, siblings }: { item: HomeShelfItem; onOpen?:
   const bars = (r: number) => here && <span className="absolute inset-0 grid place-items-center text-white" style={{ background: 'rgba(0,0,0,.4)', borderRadius: r }}><EqBars playing={e.isPlaying} color="#fff" height={26} /></span>;
   if (!wet) return <CoverCard art={item.artworkUrl} seed={item.id} round={round} name={name} note={item.subtitle || small} onClick={open} onContextMenu={more} cover={<><Art url={bigger(item.artworkUrl, 360)} seed={item.id} radius={round ? 999 : 13} className="h-full w-full" />{bars(round ? 999 : 13)}</>} />;
   return (
-    <button className="tile group block w-full text-left" onClick={open} title={item.title} onContextMenu={more}>
+    <button className="tile group block w-full text-left" onPointerDown={() => soon(item.track, true)} onClick={open} title={item.title} onContextMenu={more}>
       <span className={cx('tile-art relative block aspect-square w-full', round && 'round')}>
         <Art url={bigger(item.artworkUrl)} seed={item.id} radius={round ? 999 : 26} className="h-full w-full" />
         {bars(round ? 999 : 26)}

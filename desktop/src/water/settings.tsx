@@ -4,7 +4,7 @@ import type { AccountImportProgress, AccountImportResult, AppUpdateInfo, AudioQu
 import { social, socialError, useMyProfileCache, type Privacy } from '../engine/social';
 import { bridge, themeOf, useEng } from '../engine/useEngine';
 import { Icon } from '../ui/icons';
-import { Art, Avatar, Confirm, cx, Empty, fmtBytes, Modal, relTime, SwitchRow, TextArea } from '../ui/kit';
+import { Art, Avatar, Confirm, cx, Empty, fmtBytes, Modal, relTime, SwitchRow, TextArea, songCount } from '../ui/kit';
 import { useNav, type Route } from '../ui/nav';
 import { markNewAccount, useTour } from './tour';
 import { Title } from './pages';
@@ -369,7 +369,7 @@ function FromLink({ prefill }: { prefill?: string }) {
     return (
       <div className="surface">
         <p className="hk m-0 text-[30px]">{done.name}</p>
-        <p className="m-0 mt-1.5 text-[16px] ink2">{done.tracks.length} songs, in your library on every device.</p>
+        <p className="m-0 mt-1.5 text-[16px] ink2">{songCount(done.tracks.length)}, in your library on every device.</p>
         {done.note && <p className="m-0 mt-3 max-w-[60ch] text-[15px] leading-[1.45]">{done.note}</p>}
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <PlayDrop playing={e.playingFrom === done.name && e.isPlaying} onClick={() => e.playAll(done.tracks, false, done.name)} size={72} label="Play it" />

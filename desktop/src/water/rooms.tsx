@@ -88,11 +88,26 @@ export function SoundPage() {
   const turn = (patch: Partial<AudioFxSettings>) => set({ ...patch, ...(Object.values(patch).some((v) => v === true) ? { eqEnabled: true } : {}) });
   const pitch = 12 * Math.log2(fx.playbackPitch ?? 1);
   const plain = { playbackSpeed: 1, playbackPitch: 1, reverbPreset: 'NONE' as const, tenBandEq: [...FLAT], eqPreset: 'FLAT' as const };
+  /** Off means as the song was made, speed included. On brings back what you had. */
+  const effects = (v: boolean) => {
+    if (!v) {
+      localStorage.setItem('groove.tempo', JSON.stringify([fx.playbackSpeed, fx.playbackPitch ?? 1]));
+      return set({ eqEnabled: false, playbackSpeed: 1, playbackPitch: 1 });
+    }
+    const [speed, tone] = (() => {
+      try {
+        return (JSON.parse(localStorage.getItem('groove.tempo') || '') as number[]) || [1, 1];
+      } catch {
+        return [1, 1];
+      }
+    })();
+    set({ eqEnabled: true, playbackSpeed: speed || 1, playbackPitch: tone || 1 });
+  };
   return (
     <div>
       <Title note={on ? undefined : t ? `${splitTitle(t.title)[0]}, as it was made` : undefined}>Sound</Title>
       <Card level="50%" className="mb-3 px-4 py-1">
-        <SwitchRow title="Effects" note="Turn everything on this page on or off" checked={fx.eqEnabled} onChange={(v) => set({ eqEnabled: v })} />
+        <SwitchRow title="Effects" note="Turn everything on this page on or off" checked={fx.eqEnabled} onChange={effects} />
       </Card>
       <div className="grid gap-3 lg:grid-cols-2">
         <div className="flex flex-col gap-3">

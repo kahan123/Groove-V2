@@ -149,7 +149,7 @@ export function Player() {
     >
       <div className="chrome drag-region absolute inset-x-0 top-0 flex items-center gap-1 px-6 pt-5 max-[859px]:px-4 max-[859px]:pt-[calc(10px+var(--sat))]">
         <IconBtn icon="chevronDown" label="Step back" size={48} iconSize={28} onClick={nav.closePlayer} />
-        <span className="min-w-0 flex-1 truncate1 px-2 text-center text-[16.5px] ink2">{e.jamRoom ? `Jam ${e.jamRoom.roomCode}` : e.mixNote ? `Mixing, ${e.mixNote}` : e.playingFrom ? `From ${splitTitle(e.playingFrom)[0]}` : ''}</span>
+        <span className="min-w-0 flex-1 truncate1 px-2 text-center text-[16.5px] ink2" style={{ visibility: words && compact ? 'hidden' : undefined }}>{e.jamRoom ? `Jam ${e.jamRoom.roomCode}` : e.mixNote ? `Mixing, ${e.mixNote}` : e.playingFrom ? `From ${splitTitle(e.playingFrom)[0]}` : ''}</span>
         <IconBtn icon="lyrics" label={words ? 'Back to the cover (L)' : 'Words (L)'} active={words} onClick={() => setWords(!words)} />
         <IconBtn icon="queue" label="What’s next" onClick={() => setSheet('queue')} />
         {!compact && <IconBtn icon={full ? 'shrink' : 'expand'} label={full ? 'Leave full screen (F)' : 'Full screen (F)'} onClick={toggleFull} />}

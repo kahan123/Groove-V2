@@ -195,6 +195,7 @@ const bridge: Record<string, Record<string, (...a: any[]) => any>> = {
     heatmapHook: (id: string, ms: number) => ask('bestPart', id, ms),
     videoUrl: (id: string, h: number) => ask('videoUrl', id, h),
     warm: async (t: Track) => (await ask('partWarm', song(t)), true),
+    soon: (t: Track) => ask('soon', t.id),
     getPlaybackUrl: async () => '',
     toggleOfflineDownload: (t: Track, wifi = false) => after(ask('download', song(t), wifi)),
     getLyrics: (t: Track) => ask('words', song(t)),
