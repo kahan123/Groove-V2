@@ -58,13 +58,46 @@ export const queueMark = (list: Track[]) => list.map((t) => (t as JamTrack).key 
 
 /**
  * How a guest gets back in step. Far off: jump. A little off: play a touch faster or slower, too little
- * to hear, until it fits. `offMs` is how far ahead of the room this device is.
+ * to hear, until it fits. `offMs` is how far ahead of the room this device is. Just after a song starts
+ * (`settling`) a small jump is kinder than half a minute of echo.
  */
-export function correction(offMs: number): { jump: boolean; rate: number } {
+export function correction(offMs: number, settling = false): { jump: boolean; rate: number } {
   const off = Math.abs(offMs);
-  if (off > 900) return { jump: true, rate: 1 };
+  if (off > (settling ? 160 : 900)) return { jump: true, rate: 1 };
   if (off < 35) return { jump: false, rate: 1 };
   return { jump: false, rate: 1 - Math.max(-0.03, Math.min(0.03, offMs / 6000)) };
+}
+
+/**
+ * Jumping takes a moment, and how long depends on the device and the connection. This remembers where
+ * the last jumps landed and aims the next one ahead by as much.
+ */
+export class JumpAim {
+  lead = 120;
+  private song = '';
+  private at = 0;
+  private jumps = 0;
+  private learnt = true;
+  /** Looks at how far off it is now. True while the song has only just started here. */
+  settling(song: string, offMs: number, now = Date.now()): boolean {
+    if (song !== this.song) {
+      this.song = song;
+      this.at = now;
+      this.jumps = 0;
+      this.learnt = true;
+    }
+    if (now - this.at < 1200) return false; // let the last jump land first
+    if (!this.learnt) {
+      this.learnt = true;
+      if (Math.abs(offMs) < 3000) this.lead = Math.max(0, Math.min(2000, this.lead - offMs));
+    }
+    return this.jumps < 3;
+  }
+  jumped(now = Date.now()) {
+    this.at = now;
+    this.jumps++;
+    this.learnt = false;
+  }
 }
 
 /** Pulses this device hasn't shown yet. */

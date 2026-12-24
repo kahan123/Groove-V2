@@ -90,7 +90,7 @@ export function BlendPage() {
               <span className="flex items-center">
                 {b.people.slice(0, 5).map((p, j) => (
                   <span key={p.id} className={cx(j > 0 && '-ml-2.5')}>
-                    <Avatar name={p.username} size={34} />
+                    <Avatar name={p.username} argb={p.avatarColorArgb} size={34} />
                   </span>
                 ))}
                 {busy === b.id && <Spinner size={20} className="ml-auto" />}
@@ -111,7 +111,7 @@ export function BlendPage() {
           <div className="flex flex-wrap gap-x-4 gap-y-4">
             {friends.map((f, i) => (
               <button key={f.id} className="surface flex w-[84px] flex-col items-center text-center" style={{ ['--i' as string]: Math.min(i, 14) }} onClick={() => void quick(f)} disabled={!!busy}>
-                {busy === f.id ? <span className="grid h-[60px] w-[60px] place-items-center"><Spinner size={30} /></span> : <Avatar name={f.username} size={60} online={f.online} />}
+                {busy === f.id ? <span className="grid h-[60px] w-[60px] place-items-center"><Spinner size={30} /></span> : <Avatar name={f.username} argb={f.avatarColorArgb} size={60} online={f.online} />}
                 <b className="mt-2 max-w-full truncate1 text-[14.5px] font-semibold">{f.username}</b>
               </button>
             ))}
@@ -164,7 +164,7 @@ function GroupDialog({ open, friends, onClose, onMade }: { open: boolean; friend
         const on = picked.has(f.id);
         return (
           <button key={f.id} role="checkbox" aria-checked={on} className="flex w-full items-center gap-3 py-2 text-left" onClick={() => setPicked((s) => (on ? new Set([...s].filter((x) => x !== f.id)) : s.size < 7 ? new Set(s).add(f.id) : s))}>
-            <Avatar name={f.username} size={42} />
+            <Avatar name={f.username} argb={f.avatarColorArgb} size={42} />
             <b className="min-w-0 flex-1 truncate1 text-[16px] font-semibold">{f.username}</b>
             <span className={cx('grid h-[26px] w-[26px] place-items-center rounded-full text-[14px]', on ? 'btn-main' : 'btn-soft')}>{on ? '✓' : ''}</span>
           </button>
@@ -182,7 +182,7 @@ function Mix({ blend: b, onBack, onLeave }: { blend: Open; onBack: () => void; o
   useEffect(() => {
     if (!e.aiOn || !b.tracks.length) return;
     let live = true;
-    ai.blend(b.matchPercent, b.sharedArtists, b.tracks).then((r) => live && setStory(r)).catch(() => {});
+    ai.blend(b.matchPercent, b.sharedArtists, b.tracks, b.people.length).then((r) => live && setStory(r)).catch(() => {});
     return () => {
       live = false;
     };
@@ -206,7 +206,7 @@ function Mix({ blend: b, onBack, onLeave }: { blend: Open; onBack: () => void; o
         <span className="mt-2 text-[16.5px] font-medium">{b.people.join(', ')}</span>
       </Card>
       {story && <p className="surface m-0 mb-3 max-w-[60ch] text-[16.5px] leading-[1.45]">{story.why}</p>}
-      <p className="m-0 mb-4 text-[15.5px] ink2">{b.sharedArtists.length ? `You all play ${b.sharedArtists.slice(0, 6).join(', ')}.` : 'No artists in common yet, so this is a bit of each of you.'}</p>
+      <p className="m-0 mb-4 text-[15.5px] ink2">{b.sharedArtists.length ? `${b.people.length > 2 ? 'More than one of you plays' : 'You both play'} ${b.sharedArtists.slice(0, 6).join(', ')}.` : 'No artists in common yet, so this is a bit of each of you.'}</p>
       <div className="mb-5 flex flex-wrap items-center gap-3">
         {b.tracks.length > 0 && <PlayDrop playing={playing && e.isPlaying} onClick={() => (playing ? void e.togglePlay() : e.playAll(b.tracks, false, b.name))} size={72} label="Play the Blend" />}
         {kept ? (

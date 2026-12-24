@@ -32,7 +32,7 @@ import { frame, pushFrame } from './frame';
 import { mapSong } from './songMap';
 import { around, shuffled, unshuffled } from './queueOrder';
 import { choose, partOf, seeds, type Suggestion } from './forYou';
-import { clock, correction, freshPulses, isGone, jamDo, jamFetch, jamOpen, joinRoom, queueMark, roomPosition } from './jam';
+import { clock, correction, freshPulses, isGone, jamDo, jamFetch, jamOpen, joinRoom, JumpAim, queueMark, roomPosition } from './jam';
 import { blends, carried, leftElsewhere, refreshFollowed, type CarryOn } from './follow';
 import { nowMine, runSmartOffline } from './smartOffline';
 
@@ -1241,6 +1241,7 @@ export function useEngine() {
   const jamKnownRef = useRef<string[]>([]);
   const jamSaidRef = useRef({ id: '', playing: false, pos: 0, at: 0, rate: 1 });
   const jamHeardRef = useRef(new Set<string>());
+  const jamAimRef = useRef(new JumpAim());
   const speakRef = useRef<(line: string) => void>(() => {});
   /** Takes in what the server says about the room. */
   const enterRoom = useCallback((got: JamRoomState) => {
@@ -1363,7 +1364,7 @@ export function useEngine() {
         void playRef.current(target, room.queue, 'USER', room.title || `Jam ${room.roomCode}`, room.currentIndex).finally(() => (starting = ''));
         return;
       }
-      if (!audio || starting || audio.readyState < 2) return;
+      if (!audio || starting || audio.seeking || audio.readyState < 2) return;
       if (room.isPlaying && audio.paused && !pausingRef.current) {
         audio.currentTime = roomPosition(room) / 1000;
         dspRef.current.fadeTransport(1, 60);
@@ -1377,8 +1378,12 @@ export function useEngine() {
         return;
       }
       if (!room.isPlaying) return;
-      const fix = correction(audio.currentTime * 1000 - roomPosition(room));
-      if (fix.jump) audio.currentTime = (roomPosition(room) + 120) / 1000;
+      const off = audio.currentTime * 1000 - roomPosition(room);
+      const fix = correction(off, jamAimRef.current.settling(target.key, off));
+      if (fix.jump) {
+        audio.currentTime = (roomPosition(room) + jamAimRef.current.lead) / 1000;
+        jamAimRef.current.jumped();
+      }
       const rate = (room.rate || 1) * fix.rate;
       if (Math.abs(audio.playbackRate - rate) > 0.001) audio.playbackRate = rate;
     };

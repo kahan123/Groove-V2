@@ -207,8 +207,8 @@ export const ai = {
   lineMeaning: (track: Track, lines: string[], lineIndex: number) => call<MeaningLine>('meaning', { mode: 'line', track: songInfo(track), lines, lineIndex }),
   translate: (track: Track, lines: string[], romanize = true) => call<TranslateResult>('translate', { track: songInfo(track), lines, romanize }),
   diary: (days: { day: string; songs: (ReturnType<typeof songInfo> & { plays: number })[] }[]) => call<DiaryResult>('diary', { days }),
-  blend: (matchPercent: number, sharedArtists: string[], tracks: Track[]) =>
-    call<BlendStory>('blend', { matchPercent, sharedArtists, tracks: tracks.slice(0, 25).map(songInfo) }),
+  blend: (matchPercent: number, sharedArtists: string[], tracks: Track[], people = 2) =>
+    call<BlendStory>('blend', { people, matchPercent, sharedArtists, tracks: tracks.slice(0, 25).map(songInfo) }),
   playlist: (tracks: Track[]) => call<PlaylistIdea>('playlist', { tracks: tracks.slice(0, 40).map(songInfo) }),
   quiz: (tracks: { track: Track; lines: string[] }[], count = 8) =>
     call<{ questions: QuizQuestion[]; madeWithoutAi?: boolean }>('quiz', { count, tracks: tracks.map(({ track, lines }) => ({ ...songInfo(track), lines })) }),

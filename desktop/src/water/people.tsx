@@ -5,7 +5,7 @@ import { pauseSnippet, playSnippet, useSnippet } from '../engine/snippet';
 import { keepPicture, Sheet } from './picture';
 import { friendLink, Qr } from './qr';
 import { aiError, duoPicks, findSong, personality, resolveSongs, type Personality } from '../engine/ai';
-import { ago, asChatTrack, asTrack, cachedProfile, community, hoursText, refreshBadges, social, socialError, syncNow, useBattlesCache, useBountiesCache, useChartsCache, useConversationsCache, useFeedCache, useFriendsCache, useNotificationsCache, useThreadCache, useTwinsCache, type Battle, type Bounty, type BountyAnswer, type Message, type Notice, type Person, type Profile, type Relation, type Suggestion, type Thread, type Anthem } from '../engine/social';
+import { ago, agoText, asChatTrack, asTrack, cachedProfile, community, couldRetry, hoursText, isNetworkErr, lastLine, refreshBadges, social, socialError, syncNow, useBattlesCache, useBountiesCache, useChartsCache, useConversationsCache, useFeedCache, useFriendsCache, useNotificationsCache, useThreadCache, useTwinsCache, type Battle, type Bounty, type BountyAnswer, type Message, type Notice, type Person, type Profile, type Relation, type Suggestion, type Thread, type Anthem } from '../engine/social';
 import { bridge, useEng } from '../engine/useEngine';
 import { Icon } from '../ui/icons';
 import { Art, Avatar, Confirm, cx, Empty, Modal, splitTitle, TextArea, useCompact, useMenu } from '../ui/kit';
@@ -102,6 +102,7 @@ export function FriendsPage({ tab }: { tab?: 'friends' | 'requests' | 'find' | '
   const every = (news || []).filter((n) => n.type !== 'friend_request');
   const fresh = every.slice(0, allNews ? 50 : 5);
   const myId = e.vault?.account.user?.id || '';
+  const colourOf = new Map([...(data?.friends || []), ...(data?.incoming || [])].map((p) => [p.id, p.avatarColorArgb]));
   return (
     <div>
       <Title
@@ -228,7 +229,7 @@ export function FriendsPage({ tab }: { tab?: 'friends' | 'requests' | 'find' | '
                     <span className="min-w-0 flex-1">
                       <b className="block truncate1 text-[16.5px] font-semibold">{splitTitle(it.track.title)[0]}</b>
                       <button className="block max-w-full truncate1 text-left text-[14px] ink2" onClick={() => open(it.friend.id)}>
-                        {it.live ? `${it.friend.username}, right now` : `${it.friend.username}, ${ago(it.at)} ago`}
+                        {it.live ? `${it.friend.username}, right now` : `${it.friend.username}, ${agoText(it.at)}`}
                       </button>
                     </span>
                     {it.track.id && (
@@ -253,10 +254,10 @@ export function FriendsPage({ tab }: { tab?: 'friends' | 'requests' | 'find' | '
                 <div className="rows">
                 {fresh.map((n, i) => (
                   <button key={n.id} className="card tap row surface flex min-h-[66px] w-full items-center gap-3.5 px-3 py-2 text-left" style={{ ['--i' as string]: i }} onClick={() => read(n)}>
-                    <Avatar name={n.fromName || 'G'} size={44} online={!n.readAt} />
+                    <Avatar name={n.fromName || 'G'} argb={colourOf.get(n.fromUserId || '')} size={44} online={!n.readAt} />
                     <span className="min-w-0 flex-1">
                       <b className="block text-[16px] font-semibold">{n.title}</b>
-                      <span className="block truncate1 text-[14px] ink2">{[n.body, `${ago(n.createdAt)} ago`].filter(Boolean).join(', ')}</span>
+                      <span className="block truncate1 text-[14px] ink2">{[n.body, agoText(n.createdAt)].filter(Boolean).join(', ')}</span>
                     </span>
                   </button>
                 ))}
@@ -515,7 +516,7 @@ export function ProfilePage({ id }: { id: string }) {
       {(me || (p.relation === 'friends' && !!p.listening)) && <Portrait key={p.user.id} userId={me ? undefined : p.user.id} name={me ? undefined : who} />}
       {p.listening ? (
         <div className="mt-3 grid gap-3 min-[560px]:grid-cols-2">
-          {[[hoursText(p.listening.weekMs), `this week, ${p.listening.weekPlays} plays`], [hoursText(p.listening.totalMs), `in all, ${p.listening.totalPlays} plays`]].map(([a, b], i) => (
+          {[[hoursText(p.listening.weekMs), `this week, ${plural(p.listening.weekPlays, 'play')}`], [hoursText(p.listening.totalMs), `in all, ${plural(p.listening.totalPlays, 'play')}`]].map(([a, b], i) => (
             <Card key={b} level={i ? '58%' : '36%'} className="p-4">
               <b className="hk block text-[clamp(28px,4vw,40px)] tnum">{a}</b>
               <span className="mt-1 block text-[14.5px] ink2">{b}</span>
@@ -602,7 +603,8 @@ export function MessagesPage({ withId }: { withId?: string }) {
   const compact = useCompact(1000);
   const list = useConversationsCache();
   const [failed, setFailed] = useState(false);
-  const load = () => social.conversations().then(() => setFailed(false)).catch(() => setFailed(true));
+  const me = useEng().vault?.account.user?.id || '';
+  const load = (now = false) => social.conversations(now).then(() => setFailed(false)).catch(() => setFailed(true));
   useEffect(() => {
     void load();
     const id = setInterval(() => !document.hidden && void syncNow(true), 30_000);
@@ -629,7 +631,7 @@ export function MessagesPage({ withId }: { withId?: string }) {
                 <b className={cx('min-w-0 flex-1 truncate1 text-[16.5px]', c.unread ? 'font-bold' : 'font-semibold')}>{c.with.username}</b>
                 <span className="text-[13.5px] ink3">{ago(c.lastAt)}</span>
               </span>
-              <span className={cx('block truncate1 text-[14.5px]', c.unread ? 'font-semibold' : 'ink2')}>{c.request === 'incoming' ? 'Wants to send you a message' : c.request === 'outgoing' ? 'Waiting for their answer' : c.last?.preview || 'Say hello'}</span>
+              <span className={cx('block truncate1 text-[14.5px]', c.unread ? 'font-semibold' : 'ink2')}>{c.request === 'incoming' ? 'Wants to send you a message' : c.request === 'outgoing' ? 'Waiting for their answer' : lastLine(c, me)}</span>
             </span>
             {c.unread > 0 && <span className="btn-main grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-[13px] font-bold tnum">{c.unread}</span>}
           </button>
@@ -639,11 +641,11 @@ export function MessagesPage({ withId }: { withId?: string }) {
   );
   if (!withId) return <div className="mx-auto max-w-[820px]">{people}</div>;
   return compact ? (
-    <Chat key={withId} withId={withId} onActivity={load} />
+    <Chat key={withId} withId={withId} onActivity={() => load(true)} />
   ) : (
     <div className="grid grid-cols-[minmax(280px,340px)_minmax(0,1fr)] gap-8">
       {people}
-      <Chat key={withId} withId={withId} onActivity={load} />
+      <Chat key={withId} withId={withId} onActivity={() => load(true)} />
     </div>
   );
 }
@@ -715,32 +717,39 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
     was.current = count;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count, thinking]);
-  const pend = (m: Partial<Message> & { kind: Message['kind'] }): string => {
-    const cid = `local_${++seq.current}_${Date.now()}`;
+  /** `again` is the message being retried: it keeps its id, so it can never arrive twice. */
+  const pend = (m: Partial<Message> & { kind: Message['kind'] }, again?: string | null): string => {
+    const cid = again || `local_${++seq.current}_${Date.now()}`;
     const full: Message = { id: cid, clientId: cid, convId: '', from: me, to: withId, reactions: {}, createdAt: Date.now(), readAt: null, pending: true, text: '', note: '', track: null, playlist: null, blend: null, ...m };
     setT((o) => o && { ...o, messages: [...o.messages, full] });
     return cid;
   };
   const land = (cid: string | null, m: Message) => setT((o) => o && { ...o, messages: [...o.messages.filter((x) => x.id !== m.id && (!cid || x.clientId !== cid)), m] });
-  const sink = (cid: string) => setT((o) => o && { ...o, messages: o.messages.map((x) => (x.clientId === cid ? { ...x, pending: false, failed: true } : x)) });
-  const push = async (cid: string, job: Promise<Message>) => {
+  const sink = (cid: string, waiting: boolean) => setT((o) => o && { ...o, messages: o.messages.map((x) => (x.clientId === cid ? { ...x, pending: false, failed: true, waiting } : x)) });
+  /** Sends it. A "no" from the server takes the bubble away again and says why; only what could still work offers a retry. */
+  const push = async (cid: string, job: Promise<Message>, refused?: () => void) => {
     try {
       land(cid, await job);
       onActivity();
+      if (t?.with.relation !== 'friends') void load(); // whether it waits for their yes
       return true;
     } catch (err) {
-      sink(cid);
+      if (couldRetry(err)) sink(cid, isNetworkErr(err));
+      else {
+        setT((o) => o && { ...o, messages: o.messages.filter((x) => x.clientId !== cid) });
+        refused?.();
+      }
       e.notify(socialError(err));
       return false;
     }
   };
-  const say = (s: string) => {
-    const cid = pend({ kind: 'text', text: s });
-    return push(cid, social.send(withId, { kind: 'text', text: s }, cid));
+  const say = (s: string, was?: string | null) => {
+    const cid = pend({ kind: 'text', text: s }, was);
+    return push(cid, social.send(withId, { kind: 'text', text: s }, cid), () => setText((now) => now || s));
   };
-  const sendSong = (track: Track, note: string) => {
+  const sendSong = (track: Track, note: string, was?: string | null) => {
     setPicking(false);
-    const cid = pend({ kind: 'song', note: note.trim(), track: asChatTrack(track) });
+    const cid = pend({ kind: 'song', note: note.trim(), track: asChatTrack(track) }, was);
     void push(cid, social.sendSong(withId, track, note, cid));
   };
   const ask = async (prompt: string) => {
@@ -774,10 +783,18 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
       e.notify(socialError(err));
     }
   };
+  const askBlend = (was?: string | null) => {
+    const cid = pend({ kind: 'blend_request', blend: { status: 'pending' } as Message['blend'] }, was);
+    void push(cid, social.send(withId, { kind: 'blend_request' }, cid));
+  };
   const again = (m: Message) => {
     setT((o) => o && { ...o, messages: o.messages.filter((x) => x.clientId !== m.clientId) });
-    if (m.kind === 'text') void say(m.text);
-    else if (m.kind === 'song' && m.track) sendSong(asTrack(m.track), m.note);
+    if (m.kind === 'text') void say(m.text, m.clientId);
+    else if (m.kind === 'song' && m.track) sendSong(asTrack(m.track), m.note, m.clientId);
+    else if (m.kind === 'jam_invite' && m.jam) {
+      const cid = pend({ kind: 'jam_invite', jam: m.jam }, m.clientId);
+      void push(cid, social.sendJamInvite(withId, m.jam.roomCode, m.jam.title, cid));
+    } else if (m.kind === 'blend_request') askBlend(m.clientId);
   };
   if (error && !t) return <Empty title="This chat didn’t open" body={error} />;
   if (!t) return <Loading />;
@@ -801,7 +818,7 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
               ...(friends
                 ? [
                     { label: 'Listen together', icon: 'users' as const, onClick: () => void jam() },
-                    { label: 'Ask to blend', icon: 'sparkle' as const, onClick: () => void push(pend({ kind: 'blend_request', blend: { status: 'pending' } as Message['blend'] }), social.send(withId, { kind: 'blend_request' })) },
+                    { label: 'Ask to blend', icon: 'sparkle' as const, onClick: () => askBlend() },
                   ]
                 : []),
               ...(t.songBox?.length ? [{ label: `Every song you’ve shared (${t.songBox.length})`, icon: 'music' as const, onClick: () => setBox(true) }] : []),
@@ -833,7 +850,7 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
             </Btn>
           </Card>
         )}
-        {!friends && t.request !== 'incoming' && can && <p className="m-0 mb-2.5 text-center text-[14.5px] ink2">{t.messages.length ? `${who} can answer when they accept your message.` : `You aren’t friends yet, so this waits under ${who}’s requests. You can send words or a song.`}</p>}
+        {!friends && can && (t.request === 'outgoing' || (!t.request && !t.messages.length)) && <p className="m-0 mb-2.5 text-center text-[14.5px] ink2">{t.messages.length ? `${who} can answer when they accept your message.` : `You aren’t friends yet, so this waits under ${who}’s requests. You can send words or a song.`}</p>}
         {can ? (
           <div className="composer flex items-center gap-0.5 p-1.5">
             <IconBtn icon="music" label="Send a song" size={44} onClick={() => setPicking(true)} />
@@ -877,9 +894,10 @@ function Said({ m, mine, joined, onChanged, onRetry }: { m: Message; mine: boole
   };
   const tracks = useMemo(() => tracksOf(m), [m]);
   let body: React.ReactNode = null;
-  const songs = (name: string, from: string) => (
+  const songs = (name: string, from: string, line = '') => (
     <Card level="44%" from={tracks[0]?.artworkUrl} className="w-[min(380px,74vw)] p-4">
       {name && <p className="m-0 mb-2 text-[17px] font-semibold">{name}</p>}
+      {line && <p className="m-0 -mt-1 mb-3 text-[15px] ink2">{line}</p>}
       {m.text && <p className="m-0 mb-2 text-[15px]">{m.text}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <PlayDrop playing={e.playingFrom === from && e.isPlaying} onClick={() => (e.playingFrom === from ? void e.togglePlay() : e.playAll(tracks, false, from))} size={54} label={`Play ${name}`} />
@@ -927,8 +945,20 @@ function Said({ m, mine, joined, onChanged, onRetry }: { m: Message; mine: boole
             </Btn>
           </div>
         ) : (
-          <p className="m-0 text-[15px] ink2">{st === 'declined' ? 'Not this time' : st === 'accepted' ? 'Done' : 'Waiting for an answer'}</p>
+          <p className="m-0 text-[15px] ink2">{st === 'declined' ? 'Not this time' : st === 'accepted' ? 'Your mix is below' : 'Waiting for an answer'}</p>
         )}
+      </Card>
+    );
+  } else if (m.kind === 'blend_ready' && m.blend) {
+    const shared = m.blend.sharedArtists || [];
+    body = tracks.length ? (
+      <div className="flex flex-col gap-1.5">
+        {songs(m.blend.name || 'Your Blend', m.blend.name || 'Your Blend', `${m.blend.matchPercent || 0}% alike${shared.length ? `. You both play ${shared.slice(0, 3).join(', ')}` : ''}`)}
+      </div>
+    ) : (
+      <Card level="30%" className="w-[min(380px,74vw)] p-4">
+        <p className="m-0 text-[17px] font-semibold">{m.blend.name || 'Your Blend'}</p>
+        <p className="m-0 text-[15px] ink2">There’s nothing to mix yet. Play some music first, then blend again.</p>
       </Card>
     );
   } else if (m.kind === 'jam_invite' && m.jam) {
@@ -961,7 +991,7 @@ function Said({ m, mine, joined, onChanged, onRetry }: { m: Message; mine: boole
         <span className="mt-1 px-2 text-[13px] ink3">
           {m.failed ? (
             <button className="font-semibold underline underline-offset-4" style={{ color: 'var(--alert)' }} onClick={onRetry}>
-              Didn’t send. Try again
+              {m.waiting ? 'Goes out when you’re online. Try now' : 'Didn’t send. Try again'}
             </button>
           ) : m.pending ? (
             'Sending'
@@ -1222,7 +1252,7 @@ function Asks() {
               <Card as="button" key={b.id} level={`${Math.min(80, 18 + b.answers * 14)}%`} className="surface block w-full p-4 text-left" style={{ ['--i' as string]: Math.min(i, 10) }} onClick={() => setOpen(b.id)}>
                 <b className="block text-[17px] font-semibold leading-[1.25]">{b.text}</b>
                 <span className="mt-1 block text-[14.5px] ink2">
-                  {b.username}, {ago(b.createdAt)} ago. {b.answers ? plural(b.answers, 'answer') : 'No answers yet'}.
+                  {b.username}, {agoText(b.createdAt)}. {b.answers ? plural(b.answers, 'answer') : 'No answers yet'}.
                 </span>
               </Card>
             ))}

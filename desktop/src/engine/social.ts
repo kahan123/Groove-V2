@@ -110,6 +110,8 @@ export interface Message {
   readAt: number | null;
   pending?: boolean;
   failed?: boolean;
+  /** Not sent for lack of internet: it goes out by itself. */
+  waiting?: boolean;
   clientId?: string | null;
 }
 export interface Clip {
@@ -397,7 +399,7 @@ function dedupe<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-const isNetworkErr = (err: unknown) => {
+export const isNetworkErr = (err: unknown) => {
   const msg = String((err as { message?: string })?.message || err || '').toLowerCase();
   return msg.includes('network') || msg.includes('fetch') || msg.includes('offline') || msg.includes('timeout') || msg.includes('econn') || msg.includes('enotfound');
 };
@@ -664,12 +666,16 @@ async function sendWithOutbox(to: string, body: Record<string, unknown>, clientI
   try {
     const r = await post<{ message: Message }>('/api/messages', payload);
     if (r.message) mergeConfirmedMessage(to, r.message);
+    if (clientId) removeOutbox(clientId);
     return r.message;
   } catch (err) {
     if (clientId && isNetworkErr(err)) enqueueOutbox({ id: clientId, kind: 'msg_send', targetId: to, body: payload, createdAt: Date.now() });
     throw err;
   }
 }
+
+/** The newest message of a chat the list was already refreshed for. */
+const listedFor = new Map<string, string>();
 
 export const social = {
   friends: (force = false) => {
@@ -817,6 +823,13 @@ export const social = {
       merged = { ...r, songBox: r.songBox || cached?.thread.songBox };
     }
     persistThread(withId, merged);
+    // The list beside the chat shows the newest message too, not the one from its last look.
+    const newest = merged.messages[merged.messages.length - 1];
+    const listed = state.conversations?.find((c) => c.with.id === withId);
+    if (newest && state.conversations && listedFor.get(withId) !== newest.id && (!listed || listed.lastAt < newest.createdAt)) {
+      listedFor.set(withId, newest.id);
+      void social.conversations(true).catch(() => {});
+    }
     // Immediately clear local unread for this thread.
     updateState((cur) => {
       const oldUnread = cur.conversations?.find((c) => c.with.id === withId)?.unread || 0;
@@ -1091,6 +1104,19 @@ export const ago = (ts: number) => {
   if (s < 86_400) return `${Math.round(s / 3600)}h`;
   return `${Math.round(s / 86_400)}d`;
 };
+/** "3m ago", or just "now". */
+export const agoText = (ts: number) => (ago(ts) === 'now' ? 'now' : `${ago(ts)} ago`);
+/** Whether trying the same thing again could work: no internet or a server having a bad minute, not a "no". */
+export const couldRetry = (err: unknown) => isNetworkErr(err) || /unavailable right now|request failed \(5|too many/i.test(String((err as Error)?.message || err || ''));
+/** One line about a chat's last message, from this person's side. */
+export function lastLine(c: Conversation, me: string): string {
+  if (!c.last) return 'Say hello';
+  if (c.last.from !== me) return c.last.kind === 'blend_request' ? 'Wants to blend with you' : c.last.preview;
+  if (c.last.kind === 'blend_request') return 'You asked to blend';
+  if (c.last.kind === 'blend_ready') return c.last.preview;
+  if (c.last.kind === 'jam_invite') return 'You: Join my Jam';
+  return `You: ${c.last.preview}`;
+}
 export const hoursText = (ms: number) => {
   const h = ms / 3_600_000;
   return h >= 10 ? `${Math.round(h)} h` : h >= 1 ? `${h.toFixed(1).replace(/\.0$/, '')} h` : `${Math.round(ms / 60_000)} min`;

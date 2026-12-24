@@ -402,14 +402,16 @@ export const TASKS = {
       const sharedArtists = (Array.isArray(body.sharedArtists) ? body.sharedArtists : []).map((a) => str(a, 80)).filter(Boolean).slice(0, 10);
       const tracks = songs(body.tracks, 25);
       if (!tracks.length && !sharedArtists.length) throw new BadRequestError('Make a blend first.');
-      return { matchPercent, sharedArtists, tracks };
+      const people = Math.min(8, Math.max(2, Number.parseInt(body.people, 10) || 2));
+      return { matchPercent, sharedArtists, tracks, people };
     },
-    build({ matchPercent, sharedArtists, tracks }) {
+    build({ matchPercent, sharedArtists, tracks, people = 2 }) {
+      const pair = people === 2;
       return {
         models: FAST_MODELS,
         temperature: 0.9,
         maxOutputTokens: 500,
-        prompt: `Two friends blended their music on Groove. Their tastes match ${matchPercent}%.\nArtists they both play: ${sharedArtists.join(', ') || 'none yet'}.\nSongs in their blend:\n${tracks.map(songLine).join('\n')}\n\nIn a warm, fun voice, explain in 2 sentences why their tastes click (based only on this), and invent a name for their shared playlist.\nReply with JSON only: {"why": "...", "name": "2-5 words", "description": "one short sentence for the playlist"}`,
+        prompt: `${pair ? 'Two friends' : `A group of ${people} friends`} blended their music on Groove. Their tastes match ${matchPercent}%.\nArtists ${pair ? 'they both play' : 'more than one of them plays'}: ${sharedArtists.join(', ') || 'none yet'}.\nSongs in their blend:\n${tracks.map(songLine).join('\n')}\n\nIn a warm, fun voice, talk to them directly and explain in 2 sentences why their tastes click (based only on this${pair ? '' : `; there are ${people} of them, so never say "you two" or "both"`}), and invent a name for their shared playlist.\nReply with JSON only: {"why": "...", "name": "2-5 words", "description": "one short sentence for the playlist"}`,
         validate(r) {
           const why = str(r?.why, 400);
           if (!why) throw new Error('No answer');

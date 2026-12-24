@@ -29,6 +29,12 @@ import type {
   WrappedStats,
 } from './types';
 
+/** Asks the app for something. Electron puts its own words in front of an error; people only need ours. */
+const invoke = (channel: string, ...args: unknown[]): Promise<any> =>
+  ipcRenderer.invoke(channel, ...args).catch((err: unknown) => {
+    throw new Error(String((err as Error)?.message || err).replace(/^Error invoking remote method '[^']+': (?:[A-Za-z]*Error: )?/, ''));
+  });
+
 export interface GrooveDesktopBridge {
   window: {
     minimize: () => Promise<void>;
@@ -221,12 +227,12 @@ export interface GrooveDesktopBridge {
 
 const api: GrooveDesktopBridge = {
   window: {
-    minimize: () => ipcRenderer.invoke('win:minimize'),
-    maximizeToggle: () => ipcRenderer.invoke('win:maximizeToggle'),
-    close: () => ipcRenderer.invoke('win:close'),
-    isMaximized: () => ipcRenderer.invoke('win:isMaximized'),
-    openExternal: (url) => ipcRenderer.invoke('win:openExternal', url),
-    getPendingDeepLink: () => ipcRenderer.invoke('app:getPendingDeepLink'),
+    minimize: () => invoke('win:minimize'),
+    maximizeToggle: () => invoke('win:maximizeToggle'),
+    close: () => invoke('win:close'),
+    isMaximized: () => invoke('win:isMaximized'),
+    openExternal: (url) => invoke('win:openExternal', url),
+    getPendingDeepLink: () => invoke('app:getPendingDeepLink'),
     onDeepLink: (cb) => {
       const listener = (_: any, raw: string) => cb(raw);
       ipcRenderer.on('app:deepLink', listener);
@@ -242,38 +248,38 @@ const api: GrooveDesktopBridge = {
       ipcRenderer.on('win:maximized-state', listener);
       return () => ipcRenderer.removeListener('win:maximized-state', listener);
     },
-    reportError: (kind, detail) => ipcRenderer.invoke('app:reportError', kind, detail),
+    reportError: (kind, detail) => invoke('app:reportError', kind, detail),
   },
   vault: {
-    getState: () => ipcRenderer.invoke('vault:getState'),
-    toggleLike: (track) => ipcRenderer.invoke('vault:toggleLike', track),
-    toggleDislike: (track) => ipcRenderer.invoke('vault:toggleDislike', track),
-    createPlaylist: (name, description) => ipcRenderer.invoke('vault:createPlaylist', name, description),
-    renamePlaylist: (id, name, desc) => ipcRenderer.invoke('vault:renamePlaylist', id, name, desc),
-    setPlaylistCover: (id, url) => ipcRenderer.invoke('vault:setPlaylistCover', id, url),
-    deletePlaylist: (id) => ipcRenderer.invoke('vault:deletePlaylist', id),
-    addTrackToPlaylist: (pid, track) => ipcRenderer.invoke('vault:addTrackToPlaylist', pid, track),
-    removeTrackFromPlaylist: (pid, tid) => ipcRenderer.invoke('vault:removeTrackFromPlaylist', pid, tid),
-    removeDuplicatesFromPlaylist: (pid) => ipcRenderer.invoke('vault:removeDuplicatesFromPlaylist', pid),
+    getState: () => invoke('vault:getState'),
+    toggleLike: (track) => invoke('vault:toggleLike', track),
+    toggleDislike: (track) => invoke('vault:toggleDislike', track),
+    createPlaylist: (name, description) => invoke('vault:createPlaylist', name, description),
+    renamePlaylist: (id, name, desc) => invoke('vault:renamePlaylist', id, name, desc),
+    setPlaylistCover: (id, url) => invoke('vault:setPlaylistCover', id, url),
+    deletePlaylist: (id) => invoke('vault:deletePlaylist', id),
+    addTrackToPlaylist: (pid, track) => invoke('vault:addTrackToPlaylist', pid, track),
+    removeTrackFromPlaylist: (pid, tid) => invoke('vault:removeTrackFromPlaylist', pid, tid),
+    removeDuplicatesFromPlaylist: (pid) => invoke('vault:removeDuplicatesFromPlaylist', pid),
     reorderPlaylistTrack: (pid, fromIdx, toIdx) =>
-      ipcRenderer.invoke('vault:reorderPlaylistTrack', pid, fromIdx, toIdx),
-    saveQueueAsPlaylist: (name, tracks) => ipcRenderer.invoke('vault:saveQueueAsPlaylist', name, tracks),
-    updateSettings: (patch) => ipcRenderer.invoke('vault:updateSettings', patch),
-    recordSearch: (query) => ipcRenderer.invoke('vault:recordSearch', query),
-    removeRecentSearch: (query) => ipcRenderer.invoke('vault:removeRecentSearch', query),
-    clearRecentSearches: () => ipcRenderer.invoke('vault:clearRecentSearches'),
+      invoke('vault:reorderPlaylistTrack', pid, fromIdx, toIdx),
+    saveQueueAsPlaylist: (name, tracks) => invoke('vault:saveQueueAsPlaylist', name, tracks),
+    updateSettings: (patch) => invoke('vault:updateSettings', patch),
+    recordSearch: (query) => invoke('vault:recordSearch', query),
+    removeRecentSearch: (query) => invoke('vault:removeRecentSearch', query),
+    clearRecentSearches: () => invoke('vault:clearRecentSearches'),
     recordPlay: (track, durMs, completed, ctx, psid) =>
-      ipcRenderer.invoke('vault:recordPlay', track, durMs, completed, ctx, psid),
-    saveTrackMemory: (mem) => ipcRenderer.invoke('vault:saveTrackMemory', mem),
-    deleteTrackMemory: (trackId) => ipcRenderer.invoke('vault:deleteTrackMemory', trackId),
-    updateTrackMetadata: (trackId, patch) => ipcRenderer.invoke('vault:updateTrackMetadata', trackId, patch),
-    savePlaybackSnapshot: (snap) => ipcRenderer.invoke('vault:savePlaybackSnapshot', snap),
-    saveAlbum: (album, saved) => ipcRenderer.invoke('vault:saveAlbum', album, saved),
-    saveFolder: (folder) => ipcRenderer.invoke('vault:saveFolder', folder),
-    deleteFolder: (id) => ipcRenderer.invoke('vault:deleteFolder', id),
-    addTracksToPlaylist: (id, tracks) => ipcRenderer.invoke('vault:addTracksToPlaylist', id, tracks),
-    linkPlaylist: (id, provider, sourceId) => ipcRenderer.invoke('vault:linkPlaylist', id, provider, sourceId),
-    setPlaylistTracks: (id, tracks) => ipcRenderer.invoke('vault:setPlaylistTracks', id, tracks),
+      invoke('vault:recordPlay', track, durMs, completed, ctx, psid),
+    saveTrackMemory: (mem) => invoke('vault:saveTrackMemory', mem),
+    deleteTrackMemory: (trackId) => invoke('vault:deleteTrackMemory', trackId),
+    updateTrackMetadata: (trackId, patch) => invoke('vault:updateTrackMetadata', trackId, patch),
+    savePlaybackSnapshot: (snap) => invoke('vault:savePlaybackSnapshot', snap),
+    saveAlbum: (album, saved) => invoke('vault:saveAlbum', album, saved),
+    saveFolder: (folder) => invoke('vault:saveFolder', folder),
+    deleteFolder: (id) => invoke('vault:deleteFolder', id),
+    addTracksToPlaylist: (id, tracks) => invoke('vault:addTracksToPlaylist', id, tracks),
+    linkPlaylist: (id, provider, sourceId) => invoke('vault:linkPlaylist', id, provider, sourceId),
+    setPlaylistTracks: (id, tracks) => invoke('vault:setPlaylistTracks', id, tracks),
     onChanged: (cb) => {
       const listener = (_: any, v: VaultState) => cb(v);
       ipcRenderer.on('vault:changed', listener);
@@ -281,75 +287,75 @@ const api: GrooveDesktopBridge = {
     },
   },
   local: {
-    pickAndAddFolder: () => ipcRenderer.invoke('local:pickFolder'),
-    scanAllFolders: () => ipcRenderer.invoke('local:scanAll'),
-    removeFolder: (folder) => ipcRenderer.invoke('local:removeFolder', folder),
-    enrichMetadata: (title, artist) => ipcRenderer.invoke('local:enrichMetadata', title, artist),
+    pickAndAddFolder: () => invoke('local:pickFolder'),
+    scanAllFolders: () => invoke('local:scanAll'),
+    removeFolder: (folder) => invoke('local:removeFolder', folder),
+    enrichMetadata: (title, artist) => invoke('local:enrichMetadata', title, artist),
   },
   music: {
-    getHomeFeed: () => ipcRenderer.invoke('music:home'),
-    getMoodCategories: () => ipcRenderer.invoke('music:moodCategories'),
-    getArtistDetail: (id) => ipcRenderer.invoke('music:artistDetail', id),
-    getCategoryDetail: (id, params, title) => ipcRenderer.invoke('music:categoryDetail', id, params, title),
-    search: (q, f) => ipcRenderer.invoke('music:search', q, f),
-    getSuggestions: (q) => ipcRenderer.invoke('music:suggestions', q),
-    getBrowseCollection: (id) => ipcRenderer.invoke('music:browseCollection', id),
-    getRadioNext: (id) => ipcRenderer.invoke('music:radioNext', id),
-    getSmartRadio: (id, s) => ipcRenderer.invoke('music:smartRadio', id, s),
-    getPlaybackUrl: (track) => ipcRenderer.invoke('music:getPlaybackUrl', track),
-    musicVideo: (track) => ipcRenderer.invoke('music:musicVideo', track),
-    heatmapHook: (videoId, durationMs) => ipcRenderer.invoke('music:heatmapHook', videoId, durationMs),
-    videoUrl: (videoId, maxHeight) => ipcRenderer.invoke('music:videoUrl', videoId, maxHeight),
-    warm: (track, videoHeight) => ipcRenderer.invoke('music:warm', track, videoHeight),
-    findAlbumAudio: (track) => ipcRenderer.invoke('music:albumAudio', track),
-    toggleOfflineDownload: (track) => ipcRenderer.invoke('music:toggleDownload', track),
-    readDownloadedBytes: (trackId) => ipcRenderer.invoke('music:readDownloadedBytes', trackId),
-    saveExportedMp3: (track, bytes) => ipcRenderer.invoke('music:saveExportedMp3', track, bytes),
-    getCacheStats: () => ipcRenderer.invoke('cache:getStats'),
-    clearCache: () => ipcRenderer.invoke('cache:clear'),
-    importPlaylist: (raw, name) => ipcRenderer.invoke('music:importPlaylist', raw, name),
+    getHomeFeed: () => invoke('music:home'),
+    getMoodCategories: () => invoke('music:moodCategories'),
+    getArtistDetail: (id) => invoke('music:artistDetail', id),
+    getCategoryDetail: (id, params, title) => invoke('music:categoryDetail', id, params, title),
+    search: (q, f) => invoke('music:search', q, f),
+    getSuggestions: (q) => invoke('music:suggestions', q),
+    getBrowseCollection: (id) => invoke('music:browseCollection', id),
+    getRadioNext: (id) => invoke('music:radioNext', id),
+    getSmartRadio: (id, s) => invoke('music:smartRadio', id, s),
+    getPlaybackUrl: (track) => invoke('music:getPlaybackUrl', track),
+    musicVideo: (track) => invoke('music:musicVideo', track),
+    heatmapHook: (videoId, durationMs) => invoke('music:heatmapHook', videoId, durationMs),
+    videoUrl: (videoId, maxHeight) => invoke('music:videoUrl', videoId, maxHeight),
+    warm: (track, videoHeight) => invoke('music:warm', track, videoHeight),
+    findAlbumAudio: (track) => invoke('music:albumAudio', track),
+    toggleOfflineDownload: (track) => invoke('music:toggleDownload', track),
+    readDownloadedBytes: (trackId) => invoke('music:readDownloadedBytes', trackId),
+    saveExportedMp3: (track, bytes) => invoke('music:saveExportedMp3', track, bytes),
+    getCacheStats: () => invoke('cache:getStats'),
+    clearCache: () => invoke('cache:clear'),
+    importPlaylist: (raw, name) => invoke('music:importPlaylist', raw, name),
     onImportStep: (cb) => {
       const listener = (_: any, done: number, total: number) => cb(done, total);
       ipcRenderer.on('music:importStep', listener);
       return () => ipcRenderer.removeListener('music:importStep', listener);
     },
-    pickList: () => ipcRenderer.invoke('music:pickList'),
-    repair: (track) => ipcRenderer.invoke('music:repair', track),
+    pickList: () => invoke('music:pickList'),
+    repair: (track) => invoke('music:repair', track),
     onRepaired: (cb) => {
       const listener = (_: any, gone: { id: string; title: string }, track: Track) => cb(gone, track);
       ipcRenderer.on('music:repaired', listener);
       return () => ipcRenderer.removeListener('music:repaired', listener);
     },
-    exportOriginal: (track) => ipcRenderer.invoke('music:exportOriginal', track),
-    mediaActive: (on) => ipcRenderer.invoke('media:active', on),
-    getLyrics: (track) => ipcRenderer.invoke('music:lyrics', track),
-    translateLyrics: (lines, lang) => ipcRenderer.invoke('music:translateLyrics', lines, lang),
-    getSponsorSegments: (id) => ipcRenderer.invoke('music:sponsorSegments', id),
-    savePosterPng: (dataUrl, name) => ipcRenderer.invoke('music:savePoster', dataUrl, name),
-    fetchArtworkDataUrl: (url) => ipcRenderer.invoke('music:fetchArtworkDataUrl', url),
+    exportOriginal: (track) => invoke('music:exportOriginal', track),
+    mediaActive: (on) => invoke('media:active', on),
+    getLyrics: (track) => invoke('music:lyrics', track),
+    translateLyrics: (lines, lang) => invoke('music:translateLyrics', lines, lang),
+    getSponsorSegments: (id) => invoke('music:sponsorSegments', id),
+    savePosterPng: (dataUrl, name) => invoke('music:savePoster', dataUrl, name),
+    fetchArtworkDataUrl: (url) => invoke('music:fetchArtworkDataUrl', url),
   },
   discord: {
-    available: () => ipcRenderer.invoke('discord:available'),
-    show: (track, playing, positionMs) => ipcRenderer.invoke('discord:show', track, playing, positionMs),
+    available: () => invoke('discord:available'),
+    show: (track, playing, positionMs) => invoke('discord:show', track, playing, positionMs),
   },
   backup: {
-    exportJson: () => ipcRenderer.invoke('backup:export'),
-    importJson: () => ipcRenderer.invoke('backup:import'),
+    exportJson: () => invoke('backup:export'),
+    importJson: () => invoke('backup:import'),
   },
   cloud: {
-    register: (e, p, u) => ipcRenderer.invoke('cloud:register', e, p, u),
-    login: (e, p) => ipcRenderer.invoke('cloud:login', e, p),
-    requestPasswordReset: (e) => ipcRenderer.invoke('cloud:requestPasswordReset', e),
-    confirmPasswordReset: (e, c, p) => ipcRenderer.invoke('cloud:confirmPasswordReset', e, c, p),
-    downloadAndRunUpdate: (url, sha256) => ipcRenderer.invoke('cloud:downloadAndRunUpdate', url, sha256),
-    logout: () => ipcRenderer.invoke('cloud:logout'),
-    deleteAccount: () => ipcRenderer.invoke('cloud:deleteAccount'),
-    switchAccount: (uid) => ipcRenderer.invoke('cloud:switchAccount', uid),
-    removeSavedAccount: (uid) => ipcRenderer.invoke('cloud:removeSavedAccount', uid),
-    dismissMessage: (id) => ipcRenderer.invoke('cloud:dismissMessage', id),
-    updateProfile: (patch) => ipcRenderer.invoke('cloud:updateProfile', patch),
-    syncNow: () => ipcRenderer.invoke('cloud:syncNow'),
-    ai: (task, input) => ipcRenderer.invoke('cloud:ai', task, input),
+    register: (e, p, u) => invoke('cloud:register', e, p, u),
+    login: (e, p) => invoke('cloud:login', e, p),
+    requestPasswordReset: (e) => invoke('cloud:requestPasswordReset', e),
+    confirmPasswordReset: (e, c, p) => invoke('cloud:confirmPasswordReset', e, c, p),
+    downloadAndRunUpdate: (url, sha256) => invoke('cloud:downloadAndRunUpdate', url, sha256),
+    logout: () => invoke('cloud:logout'),
+    deleteAccount: () => invoke('cloud:deleteAccount'),
+    switchAccount: (uid) => invoke('cloud:switchAccount', uid),
+    removeSavedAccount: (uid) => invoke('cloud:removeSavedAccount', uid),
+    dismissMessage: (id) => invoke('cloud:dismissMessage', id),
+    updateProfile: (patch) => invoke('cloud:updateProfile', patch),
+    syncNow: () => invoke('cloud:syncNow'),
+    ai: (task, input) => invoke('cloud:ai', task, input),
     aiChatStream: async (message, onEvent) => {
       const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const listener = (_e: Electron.IpcRendererEvent, id: string, evt: Record<string, unknown>) => {
@@ -357,21 +363,21 @@ const api: GrooveDesktopBridge = {
       };
       ipcRenderer.on('cloud:aiChatEvent', listener);
       try {
-        await ipcRenderer.invoke('cloud:aiChatStream', requestId, message);
+        await invoke('cloud:aiChatStream', requestId, message);
       } finally {
         ipcRenderer.removeListener('cloud:aiChatEvent', listener);
       }
     },
-    social: (method, path, body) => ipcRenderer.invoke('cloud:social', method, path, body),
-    publicPlaylists: (q, sort = 'steals') => ipcRenderer.invoke('cloud:publicPlaylists', q, sort),
-    publicPlaylist: (id) => ipcRenderer.invoke('cloud:publicPlaylist', id),
-    myPublicPlaylists: () => ipcRenderer.invoke('cloud:myPublicPlaylists'),
-    publishPlaylist: (id) => ipcRenderer.invoke('cloud:publishPlaylist', id),
-    unpublishPlaylist: (id) => ipcRenderer.invoke('cloud:unpublishPlaylist', id),
-    stealPlaylist: (id) => ipcRenderer.invoke('cloud:stealPlaylist', id),
-    getLyricsOffset: (videoId) => ipcRenderer.invoke('cloud:lyricsOffset', videoId),
-    submitLyricsOffset: (videoId, offsetMs) => ipcRenderer.invoke('cloud:submitLyricsOffset', videoId, offsetMs),
-    checkVersion: () => ipcRenderer.invoke('cloud:checkVersion'),
+    social: (method, path, body) => invoke('cloud:social', method, path, body),
+    publicPlaylists: (q, sort = 'steals') => invoke('cloud:publicPlaylists', q, sort),
+    publicPlaylist: (id) => invoke('cloud:publicPlaylist', id),
+    myPublicPlaylists: () => invoke('cloud:myPublicPlaylists'),
+    publishPlaylist: (id) => invoke('cloud:publishPlaylist', id),
+    unpublishPlaylist: (id) => invoke('cloud:unpublishPlaylist', id),
+    stealPlaylist: (id) => invoke('cloud:stealPlaylist', id),
+    getLyricsOffset: (videoId) => invoke('cloud:lyricsOffset', videoId),
+    submitLyricsOffset: (videoId, offsetMs) => invoke('cloud:submitLyricsOffset', videoId, offsetMs),
+    checkVersion: () => invoke('cloud:checkVersion'),
     onUpdateProgress: (cb) => {
       const listener = (_: any, got: number, total: number) => cb(got, total);
       ipcRenderer.on('cloud:updateProgress', listener);
@@ -382,28 +388,28 @@ const api: GrooveDesktopBridge = {
       ipcRenderer.on('cloud:updateRequired', listener);
       return () => ipcRenderer.removeListener('cloud:updateRequired', listener);
     },
-    getWrappedStats: (year) => ipcRenderer.invoke('cloud:wrapped', year),
-    sharePlaylist: (pl, owner) => ipcRenderer.invoke('cloud:sharePlaylist', pl, owner),
-    getSharedPlaylist: (code) => ipcRenderer.invoke('cloud:getSharedPlaylist', code),
-    contributeSharedPlaylist: (code, tr, by) => ipcRenderer.invoke('cloud:contributeSharedPlaylist', code, tr, by),
-    refreshSession: () => ipcRenderer.invoke('cloud:refreshSession'),
-    sendPresence: (track, isPlaying, left) => ipcRenderer.invoke('cloud:presence', track, isPlaying, left),
-    adminOverview: () => ipcRenderer.invoke('cloud:adminOverview'),
-    adminUserDetail: (userId) => ipcRenderer.invoke('cloud:adminUserDetail', userId),
+    getWrappedStats: (year) => invoke('cloud:wrapped', year),
+    sharePlaylist: (pl, owner) => invoke('cloud:sharePlaylist', pl, owner),
+    getSharedPlaylist: (code) => invoke('cloud:getSharedPlaylist', code),
+    contributeSharedPlaylist: (code, tr, by) => invoke('cloud:contributeSharedPlaylist', code, tr, by),
+    refreshSession: () => invoke('cloud:refreshSession'),
+    sendPresence: (track, isPlaying, left) => invoke('cloud:presence', track, isPlaying, left),
+    adminOverview: () => invoke('cloud:adminOverview'),
+    adminUserDetail: (userId) => invoke('cloud:adminUserDetail', userId),
     adminCreateMessage: (payloadOrTitle, body, type) =>
-      ipcRenderer.invoke('cloud:adminCreateMessage', payloadOrTitle, body, type),
-    adminToggleMessage: (id, active) => ipcRenderer.invoke('cloud:adminToggleMessage', id, active),
-    adminDeleteMessage: (id) => ipcRenderer.invoke('cloud:adminDeleteMessage', id),
+      invoke('cloud:adminCreateMessage', payloadOrTitle, body, type),
+    adminToggleMessage: (id, active) => invoke('cloud:adminToggleMessage', id, active),
+    adminDeleteMessage: (id) => invoke('cloud:adminDeleteMessage', id),
   },
   accounts: {
-    getStatus: () => ipcRenderer.invoke('accounts:status'),
-    connectYouTubeBrowser: () => ipcRenderer.invoke('accounts:connectYouTubeBrowser'),
-    connectGoogleOAuth: (signInToGroove) => ipcRenderer.invoke('accounts:connectGoogleOAuth', signInToGroove),
-    disconnect: (service) => ipcRenderer.invoke('accounts:disconnect', service),
-    listPlaylists: (service) => ipcRenderer.invoke('accounts:listPlaylists', service),
-    importPlaylists: (service, selection) => ipcRenderer.invoke('accounts:importPlaylists', service, selection),
-    cancelImport: () => ipcRenderer.invoke('accounts:cancelImport'),
-    refreshPlaylist: (playlistId) => ipcRenderer.invoke('accounts:refreshPlaylist', playlistId),
+    getStatus: () => invoke('accounts:status'),
+    connectYouTubeBrowser: () => invoke('accounts:connectYouTubeBrowser'),
+    connectGoogleOAuth: (signInToGroove) => invoke('accounts:connectGoogleOAuth', signInToGroove),
+    disconnect: (service) => invoke('accounts:disconnect', service),
+    listPlaylists: (service) => invoke('accounts:listPlaylists', service),
+    importPlaylists: (service, selection) => invoke('accounts:importPlaylists', service, selection),
+    cancelImport: () => invoke('accounts:cancelImport'),
+    refreshPlaylist: (playlistId) => invoke('accounts:refreshPlaylist', playlistId),
     onImportProgress: (cb) => {
       const listener = (_: any, p: AccountImportProgress) => cb(p);
       ipcRenderer.on('accounts:importProgress', listener);

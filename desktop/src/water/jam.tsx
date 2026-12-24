@@ -36,7 +36,8 @@ function Lobby() {
   }, []);
   const join = async (c: string) => {
     setBusy(c);
-    await e.joinJam(c).catch((err) => e.notify(err?.message || 'There’s no room with that code'));
+    // A code that didn't work makes room for the next one.
+    await e.joinJam(c).catch((err) => (e.notify(err?.message || 'There’s no room with that code'), setCode('')));
     setBusy('');
   };
   const start = async () => {

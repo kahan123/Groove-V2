@@ -28,6 +28,8 @@ import {
 export const DEFAULT_API_BASE = 'https://groove-core-api.vercel.app';
 export const SERVER_CONFIG_URLS = ['https://groove-studio-app.vercel.app/groove-config.json'];
 export const WEBSITE_URL = 'https://groove-studio-app.vercel.app';
+/** What the server gives everybody who has not picked a colour: their name decides it instead. */
+const UNCHOSEN_COLOUR = 0xff10b981;
 let apiBase = DEFAULT_API_BASE;
 export const currentApiBase = () => apiBase;
 const CLIENT_VERSION_CODE = '22';
@@ -275,7 +277,7 @@ export class CloudService {
         email: user.email,
         username: user.username,
         avatarIndex: user.avatarIndex ?? 0,
-        avatarColorArgb: user.avatarColorArgb ?? 0xff5c7cf2,
+        avatarColorArgb: user.avatarColorArgb ?? UNCHOSEN_COLOUR,
         isAdmin: Boolean(user.isAdmin),
         lastUsedAt: now,
         token,
@@ -724,7 +726,7 @@ export class CloudService {
           password,
           username,
           avatarIndex: state.account.user?.avatarIndex ?? 0,
-          avatarColorArgb: state.account.user?.avatarColorArgb ?? 0xff5c7cf2,
+          avatarColorArgb: state.account.user?.avatarColorArgb ?? UNCHOSEN_COLOUR,
           deviceId: state.account.deviceId,
         }),
       },
@@ -891,7 +893,7 @@ export class CloudService {
           email: '',
           username: patch.username?.trim() || draft.account.user?.username || 'Windows Listener',
           avatarIndex: patch.avatarIndex ?? draft.account.user?.avatarIndex ?? 0,
-          avatarColorArgb: patch.avatarColorArgb ?? draft.account.user?.avatarColorArgb ?? 0xff5c7cf2,
+          avatarColorArgb: patch.avatarColorArgb ?? draft.account.user?.avatarColorArgb ?? UNCHOSEN_COLOUR,
         };
       });
     }
