@@ -15,7 +15,7 @@ export const RELEASE = {
   },
   windows: {
     url: 'https://github.com/kahan123/Groove-V2/releases/download/v6.3.0/Groove-Setup-v6.3.0.exe',
-    sha256: '9592bd72b23c9e9e415b831a3baac37598c842cda3c3787c844c2db53425919a',
+    sha256: 'fe1c137006efa943ff5aeca5dce244a1397b476262da6141f57c1bff0046977d',
   },
 };
 
