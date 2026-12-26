@@ -132,6 +132,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity-alias
@@ -146,6 +149,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity-alias
@@ -160,6 +166,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity-alias
@@ -174,6 +183,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <!-- MediaLibraryService / MediaBrowserService must stay exported for Android Auto and system media controls. -->
@@ -186,6 +198,10 @@
             </intent-filter>
         </service>
 
+        <!-- Reply and Mark as read on a message notification. -->
+        <receiver
+            android:name=".social.ChatReplyReceiver"
+            android:exported="false" />
         <service
             android:name=".player.PlaybackService"
             android:exported="true"
@@ -200,7 +216,7 @@
 
         <!-- Play on the widget, headphones or the lock screen, also when Groove is closed. -->
         <receiver
-            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:name=".player.PlayButtonReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />

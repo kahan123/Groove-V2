@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Track } from '../../electron/types';
 import { useEng } from '../engine/useEngine';
 import { Icon } from '../ui/icons';
-import { Art, cx, splitTitle } from '../ui/kit';
+import { Art, cx, songCount, splitTitle, useCompact } from '../ui/kit';
 import { useNav } from '../ui/nav';
 import { Card } from './card';
 import { Btn, Field, IconBtn } from './parts';
@@ -21,14 +21,22 @@ export const matches = (t: Track, q: string) => {
 export function SongList({ list, from, onRemove, onRemoveMany, onMove }: { list: Track[]; from?: string; onRemove?: (t: Track) => void; onRemoveMany?: (t: Track[]) => void | Promise<void>; onMove?: (a: number, b: number) => void | Promise<void> }) {
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<'' | 'pick' | 'move'>('');
+  const compact = useCompact();
+  const search = list.length > (compact ? 20 : 8) && mode !== 'move';
   const shown = useMemo(() => (q.trim() ? list.filter((t) => matches(t, q)) : list), [list, q]);
   if (list.length < 2) return <Rows list={list} from={from} onRemove={onRemove} />;
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        {list.length > 8 && mode !== 'move' && <Field value={q} onChange={setQ} placeholder={`Find one of these ${list.length} songs`} icon="search" className="!h-[44px] min-w-[200px] flex-1 max-w-[380px]" trailing={q ? <IconBtn icon="close" label="Clear" size={30} iconSize={14} onClick={() => setQ('')} /> : undefined} />}
-        <span className="flex-1" />
-        {!mode && (
+      <div className={cx('mb-3 flex items-center gap-2.5', !(compact && search) && 'flex-wrap')}>
+        {search && <Field value={q} onChange={setQ} placeholder={`Find one of these ${list.length} songs`} icon="search" className={cx('!h-[44px] flex-1', compact ? 'min-w-0' : 'min-w-[200px] max-w-[380px]')} trailing={q ? <IconBtn icon="close" label="Clear" size={30} iconSize={14} onClick={() => setQ('')} /> : undefined} />}
+        {!(compact && search) && <span className="flex-1" />}
+        {!mode && compact && search && (
+          <>
+            {onMove && !q && <IconBtn icon="drag" label="Change the order" size={44} iconSize={19} className="btn-soft !rounded-[13px]" onClick={() => setMode('move')} />}
+            <IconBtn icon="check" label="Pick several" size={44} iconSize={19} className="btn-soft !rounded-[13px]" onClick={() => setMode('pick')} />
+          </>
+        )}
+        {!mode && !(compact && search) && (
           <>
             {onMove && !q && (
               <Btn kind="ghost" size="sm" icon="drag" onClick={() => setMode('move')}>
@@ -113,7 +121,7 @@ function Pick({ list, onDone, onRemoveMany }: { list: Track[]; onDone: () => voi
             <Btn size="sm" icon="add" onClick={run(() => nav.addToPlaylist(picked))}>
               Add to a playlist
             </Btn>
-            <Btn size="sm" kind="cream" icon="queue" onClick={run(() => picked.forEach((t) => e.addToQueue(t)))}>
+            <Btn size="sm" kind="cream" icon="queue" onClick={run(() => (picked.forEach((t) => e.addToQueue(t, true)), e.notify(`${songCount(picked.length)} added to your queue`)))}>
               Queue
             </Btn>
             <Btn size="sm" kind="cream" icon="download" onClick={run(() => e.bulkDownload(picked))}>

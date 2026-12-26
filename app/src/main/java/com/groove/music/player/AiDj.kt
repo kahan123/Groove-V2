@@ -26,10 +26,11 @@ class AiDj @Inject constructor(
     private val ai: GrooveAi,
     private val playback: PlaybackController,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.groove.music.Guard.handler)
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var job: Job? = null
+    private var waitingLine: String? = null
 
     fun setEnabled(on: Boolean) {
         if (on) start() else stop()
@@ -39,8 +40,6 @@ class AiDj @Inject constructor(
         // The host's DJ talks to everyone in the room.
         scope.launch { playback.roomLines.collect { line -> speak(line) } }
     }
-
-    private var waitingLine: String? = null
 
     private fun voice() {
         if (tts != null) return

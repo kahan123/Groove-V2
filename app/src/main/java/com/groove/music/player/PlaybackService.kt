@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -47,7 +48,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -64,11 +67,12 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var voicePlayResolver: VoicePlayResolver
     @Inject lateinit var playbackController: PlaybackController
     @Inject lateinit var songMaps: SongMaps
+    @Inject lateinit var downloads: DownloadQueue
 
     private val pcmProcessorA = GroovePcmAudioProcessor()
     private val pcmProcessorB = GroovePcmAudioProcessor()
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.groove.music.Guard.handler)
 
     private lateinit var playerA: ExoPlayer
     private lateinit var playerB: ExoPlayer
@@ -79,6 +83,7 @@ class PlaybackService : MediaLibraryService() {
     private var currentAudioFx = AudioFxSettings()
     private var visualizerEnabled: Boolean = true
     private var crossfadeSeconds: Int = 4
+    private var saveLiked = false
     private var crossfadeMonitorJob: Job? = null
     private var djMix = true
 
@@ -213,6 +218,8 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
+                // After being swiped away the effects were let go; the same player comes back without them.
+                if (!audioFxEngine.isOn(activePlayer.audioSessionId)) audioFxEngine.attachToSession(activePlayer.audioSessionId, currentAudioFx, visualizerEnabled)
                 startCrossfadeMonitor()
             } else if (handOver == null) {
                 crossfadeMonitorJob?.cancel()
@@ -247,10 +254,17 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(sessionActivityPendingIntent)
             .build()
 
+        // A heart beside the play button, in the notification and on the lock screen.
+        serviceScope.launch {
+            playbackController.playerState.map { s -> s.currentTrack?.let { it.id to it.isLiked } }.distinctUntilChanged().collect { now ->
+                mediaLibrarySession?.setMediaButtonPreferences(if (now == null) emptyList() else listOf(heart(now.second)))
+            }
+        }
         serviceScope.launch {
             var speedWas: Pair<Float, Float>? = null
             preferencesDataStore.userSettings.collect { settings ->
                 djMix = settings.djMix
+                saveLiked = settings.autoCacheLikedWifi
                 crossfadeSeconds = settings.crossfadeSeconds
                 currentAudioFx = settings.audioFx
                 visualizerEnabled = settings.liveVisualizerEnabled
@@ -283,11 +297,38 @@ class PlaybackService : MediaLibraryService() {
         when (intent?.action) {
             ACTION_WIDGET_NEXT -> playbackController.skipToNext()
             ACTION_WIDGET_PREV -> playbackController.skipToPrevious()
+            Intent.ACTION_MEDIA_BUTTON -> keepPromise()
         }
         return super.onStartCommand(intent, flags, startId)
     }
 
+    /**
+     * Woken by a play button, Groove has a few seconds to start playing or Android closes it. In the middle of a call,
+     * or with a song that can't be fetched, it won't start; then the promise is kept with a notification that goes again.
+     */
+    private fun keepPromise() {
+        if (isPlaybackOngoing()) return
+        serviceScope.launch {
+            delay(3_500L)
+            if (isPlaybackOngoing()) return@launch
+            com.groove.music.Guard.quietly {
+                val note = androidx.core.app.NotificationCompat.Builder(this@PlaybackService, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_groove_notification).setContentTitle("Getting your song").setSilent(true).build()
+                androidx.core.app.ServiceCompat.startForeground(this@PlaybackService, 4409, note, if (Build.VERSION.SDK_INT >= 29) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+            }
+            delay(8_000L)
+            if (!isPlaybackOngoing()) androidx.core.app.ServiceCompat.stopForeground(this@PlaybackService, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+    }
+
+    private fun heart(liked: Boolean): CommandButton =
+        CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+            .setDisplayName(if (liked) "Liked" else "Like")
+            .setSessionCommand(SessionCommand(CMD_LIKE, Bundle.EMPTY))
+            .build()
+
     private fun publishWidgetUpdate() {
+        hasSongs = activePlayer.mediaItemCount > 0
         val meta = activePlayer.currentMediaItem?.mediaMetadata
         val title = meta?.title?.toString()?.takeIf { it.isNotBlank() } ?: "Groove"
         val artist = meta?.artist?.toString()?.takeIf { it.isNotBlank() } ?: "Tap to pick a song"
@@ -547,7 +588,7 @@ class PlaybackService : MediaLibraryService() {
             if (!isSelf && !isTrustedSystem && controller.uid != android.os.Process.SYSTEM_UID) {
                 return MediaSession.ConnectionResult.reject()
             }
-            val commandsBuilder = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+            val commandsBuilder = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(SessionCommand(CMD_LIKE, Bundle.EMPTY))
             if (isSelf) {
                 commandsBuilder
                     .add(SessionCommand(CMD_CANCEL_CROSSFADE, Bundle.EMPTY))
@@ -567,6 +608,12 @@ class PlaybackService : MediaLibraryService() {
             args: Bundle,
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
+                CMD_LIKE -> playbackController.playerState.value.currentTrack?.let { t ->
+                    serviceScope.launch {
+                        val (song, liked) = playbackController.toggleLike(t)
+                        if (liked && saveLiked && !song.isLocal && libraryRepository.getTrackById(song.id)?.isDownloaded != true) downloads.add(listOf(song), wifi = true, quiet = true)
+                    }
+                }
                 CMD_CANCEL_CROSSFADE -> {
                     dropHandOver()
                 }
@@ -777,13 +824,12 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Swiping Groove away from recents should not stop music that is playing.
-        if (activePlayer.playWhenReady && activePlayer.mediaItemCount > 0) {
+        if (activePlayer.playWhenReady && activePlayer.mediaItemCount > 0 && activePlayer.playbackState != Player.STATE_ENDED) {
             super.onTaskRemoved(rootIntent)
             return
         }
         crossfadeMonitorJob?.cancel()
-        ahead?.job?.cancel()
-        handOver = null
+        dropHandOver()
         audioFxEngine.release()
         runCatching {
             playerA.playWhenReady = false
@@ -793,6 +839,7 @@ class PlaybackService : MediaLibraryService() {
             playerB.stop()
             playerB.clearMediaItems()
         }
+        hasSongs = false
         @Suppress("DEPRECATION")
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
@@ -800,6 +847,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        hasSongs = false
         runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(networkBack) }
         crossfadeMonitorJob?.cancel()
         ahead?.job?.cancel()
@@ -830,6 +878,11 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         const val CHANNEL_ID = "groove_playback_channel"
+        private const val CMD_LIKE = "com.groove.music.LIKE"
+
+        /** Something is loaded, so a play button has something to press. */
+        @Volatile var hasSongs = false
+            private set
         const val CMD_CANCEL_CROSSFADE = "com.groove.music.CMD_CANCEL_CROSSFADE"
         const val CMD_REFRESH_VISUALIZER = "com.groove.music.CMD_REFRESH_VISUALIZER"
         const val CMD_SET_VOLUME = "com.groove.music.CMD_SET_VOLUME"

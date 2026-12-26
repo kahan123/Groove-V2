@@ -55,7 +55,7 @@ class AccountImportRepository @Inject constructor(
     private val cloudSyncRepository: CloudSyncRepository,
     private val cloudClient: com.groove.music.data.remote.cloud.GrooveCloudClient,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.groove.music.Guard.handler)
 
     init {
         scope.launch {

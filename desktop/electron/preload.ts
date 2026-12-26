@@ -42,6 +42,8 @@ export interface GrooveDesktopBridge {
     close: () => Promise<void>;
     isMaximized: () => Promise<boolean>;
     openExternal: (url: string) => Promise<void>;
+    /** Brings Groove to the front, also from the tray. */
+    show: () => Promise<void>;
     getPendingDeepLink: () => Promise<string | null>;
     onDeepLink: (cb: (raw: string) => void) => () => void;
     onMediaKey: (cb: (action: 'toggle' | 'next' | 'prev' | 'stop') => void) => () => void;
@@ -234,6 +236,7 @@ const api: GrooveDesktopBridge = {
     close: () => invoke('win:close'),
     isMaximized: () => invoke('win:isMaximized'),
     openExternal: (url) => invoke('win:openExternal', url),
+    show: () => invoke('win:show'),
     getPendingDeepLink: () => invoke('app:getPendingDeepLink'),
     onDeepLink: (cb) => {
       const listener = (_: any, raw: string) => cb(raw);

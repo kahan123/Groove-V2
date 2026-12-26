@@ -260,7 +260,16 @@ export function SongPicker({ open, onClose, onPick }: { open: boolean; onClose: 
       <Field value={q} onChange={setQ} placeholder="Search, or pick one you’ve just played" icon="search" autoFocus />
       <Field value={note} onChange={setNote} placeholder="Say something with it" className="mt-2.5" />
       <div className="mt-4">
-        {(found ?? recent).map((t, i) => (
+        {!found && e.currentTrack?.sourceType === 'STREAM' && (
+          <button className="line surface flex h-[66px] w-full items-center gap-3.5 text-left" onClick={() => onPick(e.currentTrack!, note)}>
+            <Art url={e.currentTrack.artworkUrl} seed={e.currentTrack.id} className="h-[48px] w-[48px]" radius={12} />
+            <span className="min-w-0 flex-1">
+              <b className="block truncate1 text-[16.5px] font-semibold">{splitTitle(e.currentTrack.title)[0]}</b>
+              <span className="block truncate1 text-[14px] ink2">Playing now</span>
+            </span>
+          </button>
+        )}
+        {(found ?? recent.filter((t) => t.id !== e.currentTrack?.id)).map((t, i) => (
           <button key={t.id} className="line surface flex h-[66px] w-full items-center gap-3.5 text-left" style={{ ['--i' as string]: Math.min(i, 10) }} onClick={() => onPick(t, note)}>
             <Art url={t.artworkUrl} seed={t.id} className="h-[48px] w-[48px]" radius={12} />
             <span className="min-w-0 flex-1">

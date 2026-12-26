@@ -331,6 +331,8 @@ class AudioFxEngine @Inject constructor(
         presetReverb = null
     }
 
+    fun isOn(audioSessionId: Int) = audioSessionId > 0 && attachedSessionId == audioSessionId
+
     fun release() {
         releaseVisualizer()
         releaseEffectsOnly()

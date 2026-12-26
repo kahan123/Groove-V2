@@ -9,4 +9,9 @@
     <string name="widget_cd_prev">Previous</string>
     <string name="widget_cd_play_pause">Play or Pause</string>
     <string name="widget_cd_next">Next</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_liked">Liked songs</string>
+    <string name="shortcut_liked_long">Play your liked songs</string>
+    <string name="shortcut_ai">Groove AI</string>
+    <string name="shortcut_ai_long">Ask Groove AI</string>
 </resources>

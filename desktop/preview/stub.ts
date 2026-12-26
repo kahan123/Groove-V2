@@ -125,6 +125,11 @@ const THREADS: Record<string, Msg[]> = {
   u1: [msg('u1', 'me', 300, { text: 'jam tonight?' }), msg('u1', 'me', 299, { kind: 'jam_invite', jam: { roomCode: 'TIDE42', title: '' } })],
   u2: [msg('me', 'u2', 2000, { text: 'made you a playlist' })],
 };
+// A longer past, over a few days, so scrolling back has something to find.
+THREADS.u0 = [
+  ...Array.from({ length: 34 }, (_, i) => msg(i % 3 ? 'u0' : 'me', i % 3 ? 'me' : 'u0', 0, { text: ['did you hear the new one', 'yes, twice already', 'the bridge is the best part', 'sending you something slower', 'ok that one hurts', 'https://groove-studio-app.vercel.app is where I got it'][i % 6], createdAt: now - (34 - i) * 2.6 * 3600_000 })),
+  ...THREADS.u0,
+];
 const convs = () => Object.entries(THREADS).map(([id, l]) => ({ convId: `c${id}`, with: { ...PEOPLE.find((p) => p.id === id)!, online: id !== 'u2' }, last: { from: l[l.length - 1].from, kind: l[l.length - 1].kind, preview: l[l.length - 1].text || { song: 'Sent a song', blend_request: 'Wants to blend with you', jam_invite: 'Come and listen with me' }[l[l.length - 1].kind as string] || '' }, lastAt: l[l.length - 1].createdAt, unread: id === 'u0' ? 1 : 0, muted: false }));
 const BATTLES = [
   { id: 'b1', theme: 'Best for a night drive', a: PUBLIC[0], b: PUBLIC[2], votes: { a: 61, b: 47 }, endsAt: now + 3 * DAY, status: 'active', winner: null, myVote: null as 'a' | 'b' | null, startedBy: 'meera' },
@@ -177,8 +182,14 @@ async function social(method: string, path: string, body?: any): Promise<any> {
   await wait(120);
   const u = new URL(path, 'http://x');
   const at = (k: string) => u.searchParams.get(k);
+  if (u.pathname === '/api/history') return api.cloud.getWrappedStats();
+  if (u.pathname === '/api/admin') {
+    const row = (p: (typeof PEOPLE)[number], i: number) => ({ ...p, email: `${p.username}@example.com`, isAdmin: false, isOnline: i < 3, nowPlaying: i < 2 ? np(i * 5 + 3) : null, lastSeenAt: now - i * 7 * 3600_000, lastPlatform: i % 2 ? 'windows' : 'android', lastVersionName: '6.3.0', totalPlays: 420 - i * 37, totalListeningMs: (90 - i * 7) * 3600_000, playlistCount: 9 - (i % 6), aiToday: i % 4, createdAt: now - 60 * DAY, authProvider: 'email', deviceCount: 1 });
+    if (at('userId')) return { user: row(PEOPLE.find((p) => p.id === at('userId')) || PEOPLE[0], 1), stats: { totalPlays: 383, totalListeningMs: 80 * 3600_000, likedCount: 41, playlistCount: 7, searchCount: 66, eventCount: 900 }, topArtists: [], ai: { today: 1 } };
+    return { summary: { totalUsers: PEOPLE.length, onlineNowCount: 3, totalPlays: 2210, totalListeningMs: 610 * 3600_000 }, users: PEOPLE.map(row), messages: [], reports: [], crashes: [] };
+  }
   if (u.pathname === '/api/friends') {
-    if (method === 'POST') return { ok: true, relation: body?.action === 'accept' ? 'friends' : 'outgoing' };
+    if (method === 'POST') return { ok: true, relation: body?.action === 'accept' ? 'friends' : body?.action === 'cancel' ? 'none' : 'outgoing', user: PEOPLE.find((p) => p.id === body?.userId) };
     if (at('feed')) return { items: FRIENDS.map((f, i) => ({ friend: f, track: slim(T[(i * 5 + 3) % NAMES.length]), at: now - i * 37 * 60_000, live: i < 2 })) };
     if (at('suggest')) return { people: PEOPLE.slice(6).map((p, i) => ({ ...p, online: false, mutualFriends: 2, reason: ['Friends with meera and dev', 'You both play Moonwell', 'Friends with zoya', 'You both play Lune Atlas'][i], score: 1 })) };
     if (at('q')) return { people: PEOPLE.filter((p) => p.username.includes(at('q')!.replace('@', ''))).map((p) => ({ ...p, relation: FRIENDS.some((f) => f.id === p.id) ? 'friends' : 'none', mutualFriends: 1 })) };
@@ -195,15 +206,20 @@ async function social(method: string, path: string, body?: any): Promise<any> {
     if (method === 'GET') {
       if (at('unread')) return { messages: 1, notifications: 2 };
       const w = at('with') || at('userId');
-      if (w) return { with: { ...(PEOPLE.find((p) => p.id === w) || PEOPLE[0]), relation: 'friends', online: true }, muted: false, messages: THREADS[w] || (THREADS[w] = []), songBox: (THREADS[w] || []).filter((m) => m.track), hasMore: false };
+      if (w) return { with: { ...(PEOPLE.find((p) => p.id === w) || PEOPLE[0]), relation: 'friends', online: true }, muted: false, messages: at('before') ? (THREADS[w] || []).filter((m) => m.createdAt < Number(at('before'))).slice(-10) : (THREADS[w] || (THREADS[w] = [])).slice(-16), songBox: (THREADS[w] || []).filter((m) => m.track), hasMore: at('before') ? (THREADS[w] || []).filter((m) => m.createdAt < Number(at('before'))).length > 10 : (THREADS[w] || []).length > 16 };
       return { conversations: convs(), syncTime: now };
     }
     const to = body?.to || body?.userId || body?.with;
     if (body?.action === 'react') {
-      for (const l of Object.values(THREADS)) for (const m of l) if (m.id === (body.messageId || body.id)) m.reactions = { me: body.emoji };
+      for (const l of Object.values(THREADS)) for (const m of l) if (m.id === (body.messageId || body.id)) m.reactions = body.emoji ? { ...m.reactions, me: body.emoji } : Object.fromEntries(Object.entries(m.reactions || {}).filter(([k]) => k !== 'me'));
       return { ok: true };
     }
-    const m = msg('me', to, 0, { ...body, clientId: body?.clientId, readAt: null, createdAt: Date.now() });
+    if (body?.action === 'delete') {
+      for (const l of Object.values(THREADS)) for (const m of l) if (m.id === body.messageId) return { message: Object.assign(m, { kind: 'text', text: 'Message deleted', track: null, reply: null, reactions: {}, deletedAt: Date.now(), updatedAt: Date.now() }) };
+      return {};
+    }
+    const asked = body?.replyTo && Object.values(THREADS).flat().find((x) => x.id === body.replyTo);
+    const m = msg('me', to, 0, { ...body, clientId: body?.clientId, readAt: null, createdAt: Date.now(), reply: asked ? { id: asked.id, from: asked.from, kind: asked.kind, preview: asked.text || asked.track?.title || '', artworkUrl: asked.track?.artworkUrl || null } : null });
     if (to && body?.kind) {
       (THREADS[to] ||= []).push(m);
       setTimeout(() => THREADS[to].push(msg(to, 'me', 0, { text: ['haha yes', 'okay playing it now', 'this is so good', 'send more like this'][THREADS[to].length % 4], createdAt: Date.now() })), 2600);
@@ -235,7 +251,8 @@ async function aiTask(task: string, input: any): Promise<any> {
   await wait(1400);
   const songs = [4, 10, 15, 18].map((i) => ({ title: T[i].title, artist: T[i].artist }));
   switch (task) {
-    case 'chat_history': return { messages: [] };
+    case 'chat_history':
+      return { messages: !location.search.includes('talked=1') ? [] : ['Something calm to study to', 'Make it a little warmer', 'Who sings Glasshouse?'].flatMap((q, i) => [{ id: `q${i}`, role: 'user', text: q, songs: [], tracks: [], playlist: null, followups: [], createdAt: now - (3 - i) * 9 * 3600_000 }, { id: `a${i}`, role: 'assistant', text: i === 2 ? 'Saltwater does. It is the second song on Tidal Rooms, recorded in one take with the windows open, which is why you can hear the rain near the end.' : REPLY, songs: i === 2 ? [] : songs, tracks: i === 2 ? [] : [4, 10, 15, 18].map((k) => slim(T[k])), playlist: null, followups: i === 2 ? ['Play it', 'More by Saltwater', 'What is it about?'] : [], createdAt: now - (3 - i) * 9 * 3600_000 + 4000 }]) };
     case 'personality': return { title: 'The last one awake', tagline: 'You save the loud songs for daylight. After midnight it is all bass and rain.', traits: ['Patient', 'A little nostalgic', 'Loyal to the album cut'], cover: '' };
     case 'blend': return { why: 'You both go quiet after ten at night, and you both play Moonwell more than is reasonable. Kabir brings the drums.', name: 'Two tides', description: 'Yours, theirs and where they meet' };
     case 'describe': return { title: 'Slow water', description: 'Warm and unhurried', songs };

@@ -1,6 +1,8 @@
 package com.groove.music.social
 
 import com.groove.music.data.remote.cloud.CloudSyncRepository
+import com.groove.music.data.remote.dto.Count
+import com.groove.music.data.remote.dto.Whole
 import com.groove.music.domain.model.Playlist
 import com.groove.music.domain.model.Track
 import kotlinx.coroutines.CoroutineScope
@@ -39,16 +41,16 @@ class GrooveSocial @Inject constructor(
     private val json: Json,
     private val cache: SocialCacheStore,
 ) {
-    @Serializable data class Person(val id: String = "", val username: String = "", val avatarIndex: Int = 0, val avatarColorArgb: Long = 0xFF10B981L)
-    @Serializable data class NowPlaying(val trackId: String? = null, val title: String = "", val artist: String = "", val durationMs: Long = 0, val isPlaying: Boolean = true, val updatedAt: Long = 0)
+    @Serializable data class Person(val id: String = "", val username: String = "", val avatarIndex: Count = 0, val avatarColorArgb: Whole = 0xFF10B981L)
+    @Serializable data class NowPlaying(val trackId: String? = null, val title: String = "", val artist: String = "", val durationMs: Whole = 0, val isPlaying: Boolean = true, val updatedAt: Whole = 0)
     @Serializable data class Friend(
         val id: String = "",
         val username: String = "",
-        val since: Long = 0,
+        val since: Whole = 0,
         val online: Boolean = false,
         val nowPlaying: NowPlaying? = null,
     )
-    @Serializable data class Pending(val id: String = "", val username: String = "", val at: Long = 0)
+    @Serializable data class Pending(val id: String = "", val username: String = "", val at: Whole = 0)
     @Serializable data class Overview(
         val friends: List<Friend> = emptyList(),
         val incoming: List<Pending> = emptyList(),
@@ -56,14 +58,14 @@ class GrooveSocial @Inject constructor(
         val blocked: List<Pending> = emptyList(),
     )
     @Serializable data class Presence(val id: String = "", val online: Boolean = false, val nowPlaying: NowPlaying? = null)
-    @Serializable data class Found(val id: String = "", val username: String = "", val relation: String = "none", val mutualFriends: Int = 0)
+    @Serializable data class Found(val id: String = "", val username: String = "", val relation: String = "none", val mutualFriends: Count = 0)
     @Serializable data class SongCard(
         val id: String = "",
         val title: String = "",
         val artist: String = "",
         val album: String? = null,
         val artworkUrl: String? = null,
-        val durationMs: Long = 0,
+        val durationMs: Whole = 0,
     ) {
         fun toTrack() = Track(id = id, title = title, artist = artist, album = album, artworkUrl = artworkUrl, durationMs = durationMs, addedAt = System.currentTimeMillis())
 
@@ -71,33 +73,33 @@ class GrooveSocial @Inject constructor(
             fun fromTrack(t: Track) = SongCard(id = t.id, title = t.title, artist = t.artist, album = t.album, artworkUrl = t.artworkUrl, durationMs = t.durationMs)
         }
     }
-    @Serializable data class FeedItem(val friend: Person = Person(), val track: SongCard = SongCard(), val at: Long = 0, val live: Boolean = false)
+    @Serializable data class FeedItem(val friend: Person = Person(), val track: SongCard = SongCard(), val at: Whole = 0, val live: Boolean = false)
     @Serializable data class Privacy(val discoverable: String = "everyone", val showNowPlaying: Boolean = true, val showListening: Boolean = true)
-    @Serializable data class TopArtist(val artist: String = "", val plays: Int = 0)
-    @Serializable data class Listening(val totalMs: Long = 0, val totalPlays: Int = 0, val weekMs: Long = 0, val weekPlays: Int = 0, val topArtists: List<TopArtist> = emptyList())
-    @Serializable data class Mutual(val count: Int = 0, val names: List<String> = emptyList())
-    @Serializable data class ProfileUser(val id: String = "", val username: String = "", val bio: String = "", val joinedAt: Long = 0)
+    @Serializable data class TopArtist(val artist: String = "", val plays: Count = 0)
+    @Serializable data class Listening(val totalMs: Whole = 0, val totalPlays: Count = 0, val weekMs: Whole = 0, val weekPlays: Count = 0, val topArtists: List<TopArtist> = emptyList())
+    @Serializable data class Mutual(val count: Count = 0, val names: List<String> = emptyList())
+    @Serializable data class ProfileUser(val id: String = "", val username: String = "", val bio: String = "", val joinedAt: Whole = 0)
     @Serializable data class RemixOf(val publicId: String = "", val name: String = "", val ownerName: String = "")
     @Serializable data class PublicCard(
         val publicId: String = "",
         val name: String = "",
         val ownerName: String = "",
-        val trackCount: Int = 0,
-        val steals: Int = 0,
+        val trackCount: Count = 0,
+        val steals: Count = 0,
         val artworkUrl: String? = null,
         val previewArt: List<String> = emptyList(),
-        val trophies: Int = 0,
-        val remixes: Int = 0,
+        val trophies: Count = 0,
+        val remixes: Count = 0,
         val remixOf: RemixOf? = null,
-        val stealsThisWeek: Int = 0,
+        val stealsThisWeek: Count = 0,
     )
-    @Serializable data class Curator(val steals: Int = 0, val badge: String? = null, val bountyPoints: Int = 0)
-    @Serializable data class BlendInfo(val id: String = "", val matchPercent: Int = 0, val createdAt: Long = 0)
-    @Serializable data class Artist(val id: String = "", val name: String = "", val artworkUrl: String? = null, val followedAt: Long = 0)
+    @Serializable data class Curator(val steals: Count = 0, val badge: String? = null, val bountyPoints: Count = 0)
+    @Serializable data class BlendInfo(val id: String = "", val matchPercent: Count = 0, val createdAt: Whole = 0)
+    @Serializable data class Artist(val id: String = "", val name: String = "", val artworkUrl: String? = null, val followedAt: Whole = 0)
     @Serializable data class Profile(
         val user: ProfileUser = ProfileUser(),
         val relation: String = "none",
-        val friendCount: Int = 0,
+        val friendCount: Count = 0,
         val mutualFriends: Mutual = Mutual(),
         val nowPlaying: NowPlaying? = null,
         val listening: Listening? = null,
@@ -112,12 +114,12 @@ class GrooveSocial @Inject constructor(
         val status: String = "",
         val blendId: String? = null,
         val name: String? = null,
-        val matchPercent: Int = 0,
+        val matchPercent: Count = 0,
         val sharedArtists: List<String> = emptyList(),
         val tracks: List<SongCard> = emptyList(),
     )
     /** A part of a song: lyric lines someone picked, or a song's hook. Times are positions in the song. */
-    @Serializable data class Clip(val startMs: Long = 0, val endMs: Long = 0, val lines: List<String> = emptyList(), val times: List<Long>? = null)
+    @Serializable data class Clip(val startMs: Whole = 0, val endMs: Whole = 0, val lines: List<String> = emptyList(), val times: List<Whole>? = null)
     @Serializable data class JamRef(val roomCode: String = "", val title: String = "")
     @Serializable data class GroovePick(val tracks: List<SongCard> = emptyList())
     @Serializable data class Message(
@@ -135,16 +137,16 @@ class GrooveSocial @Inject constructor(
         val jam: JamRef? = null,
         val groove: GroovePick? = null,
         val reactions: Map<String, String> = emptyMap(),
-        val createdAt: Long = 0,
-        val updatedAt: Long = 0,
-        val readAt: Long? = null,
+        val createdAt: Whole = 0,
+        val updatedAt: Whole = 0,
+        val readAt: Whole? = null,
         val clientId: String? = null,
         @kotlinx.serialization.Transient val pending: Boolean = false,
         @kotlinx.serialization.Transient val failed: Boolean = false,
     )
     @Serializable data class Last(val from: String = "", val kind: String = "", val preview: String = "")
     @Serializable data class ConvWith(val id: String = "", val username: String = "", val online: Boolean = false, val relation: String = "friends")
-    @Serializable data class Conversation(val convId: String = "", val with: ConvWith = ConvWith(), val last: Last? = null, val lastAt: Long = 0, val unread: Int = 0, val muted: Boolean = false)
+    @Serializable data class Conversation(val convId: String = "", val with: ConvWith = ConvWith(), val last: Last? = null, val lastAt: Whole = 0, val unread: Count = 0, val muted: Boolean = false, val request: String? = null)
     @Serializable data class Thread(
         val with: ConvWith = ConvWith(),
         val muted: Boolean = false,
@@ -152,7 +154,7 @@ class GrooveSocial @Inject constructor(
         val songBox: List<Message>? = null,
         val hasMore: Boolean = false,
         val delta: Boolean = false,
-        val serverTime: Long = 0,
+        val serverTime: Whole = 0,
     )
     @Serializable data class Notice(
         val id: String = "",
@@ -162,35 +164,35 @@ class GrooveSocial @Inject constructor(
         val title: String = "",
         val body: String = "",
         val data: Map<String, String> = emptyMap(),
-        val createdAt: Long = 0,
-        val readAt: Long? = null,
+        val createdAt: Whole = 0,
+        val readAt: Whole? = null,
         @kotlinx.serialization.Transient val pending: Boolean = false,
         @kotlinx.serialization.Transient val failed: Boolean = false,
     )
-    @Serializable data class Badges(val messages: Int = 0, val notifications: Int = 0)
+    @Serializable data class Badges(val messages: Count = 0, val notifications: Count = 0)
 
     @Serializable private data class FoundList(val people: List<Found> = emptyList())
-    @Serializable data class Suggestion(val id: String = "", val username: String = "", val online: Boolean = false, val mutualFriends: Int = 0, val match: Int = 0, val reason: String = "")
+    @Serializable data class Suggestion(val id: String = "", val username: String = "", val online: Boolean = false, val mutualFriends: Count = 0, val match: Count = 0, val reason: String = "")
     @Serializable private data class SuggestionList(val people: List<Suggestion> = emptyList())
     @Serializable private data class FeedList(val items: List<FeedItem> = emptyList())
-    @Serializable private data class ConvList(val conversations: List<Conversation> = emptyList(), val unchanged: Boolean = false, val syncTime: Long = 0)
+    @Serializable private data class ConvList(val conversations: List<Conversation> = emptyList(), val unchanged: Boolean = false, val syncTime: Whole = 0)
     @Serializable private data class FriendsEnvelope(
         val friends: List<Friend> = emptyList(),
         val incoming: List<Pending> = emptyList(),
         val outgoing: List<Pending> = emptyList(),
         val blocked: List<Pending> = emptyList(),
         val unchanged: Boolean = false,
-        val syncTime: Long = 0,
+        val syncTime: Whole = 0,
         val presence: List<Presence>? = null,
     )
     @Serializable private data class Sent(val message: Message? = null)
-    @Serializable private data class Notices(val items: List<Notice> = emptyList(), val unread: Int = 0, val messagesUnread: Int = 0, val unchanged: Boolean = false, val syncTime: Long = 0)
-    @Serializable private data class ArtistList(val artists: List<Artist> = emptyList(), val unchanged: Boolean = false, val syncTime: Long = 0)
-    @Serializable data class ArtistStatus(val following: Boolean = false, val followers: Int = 0, val syncTime: Long = 0)
+    @Serializable private data class Notices(val items: List<Notice> = emptyList(), val unread: Count = 0, val messagesUnread: Count = 0, val unchanged: Boolean = false, val syncTime: Whole = 0)
+    @Serializable private data class ArtistList(val artists: List<Artist> = emptyList(), val unchanged: Boolean = false, val syncTime: Whole = 0)
+    @Serializable data class ArtistStatus(val following: Boolean = false, val followers: Count = 0, val syncTime: Whole = 0)
     @Serializable private data class Rel(val relation: String = "none")
     @Serializable private data class MeSnapshot(val user: ProfileUser = ProfileUser(), val privacy: Privacy = Privacy())
     @Serializable private data class SyncEnvelope(
-        val serverTime: Long = 0,
+        val serverTime: Whole = 0,
         val sync: SocialCacheStore.SyncMarks = SocialCacheStore.SyncMarks(),
         val badges: Badges = Badges(),
         val friends: Overview? = null,
@@ -203,7 +205,7 @@ class GrooveSocial @Inject constructor(
     )
 
     // ---------------------------------------------------------------- cache-backed reactive state
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.groove.music.Guard.handler)
     @Volatile private var activeUserId: String? = null
     @Volatile private var state = SocialCacheStore.CachedSocialState()
     private val inFlight = ConcurrentHashMap<String, Deferred<Any?>>()
@@ -859,6 +861,13 @@ class GrooveSocial @Inject constructor(
         }
         post<JsonObject>("/api/messages", buildJsonObject { put("action", "react"); put("messageId", messageId); put("emoji", emoji) })
     }
+    suspend fun markRead(withId: String) {
+        post<JsonObject>("/api/messages", buildJsonObject { put("action", "read"); put("with", withId) })
+        updateState { cur ->
+            val old = cur.conversations?.firstOrNull { it.with.id == withId }?.unread ?: 0
+            if (old <= 0) cur else cur.copy(conversations = cur.conversations?.map { if (it.with.id == withId) it.copy(unread = 0) else it }, badges = cur.badges.copy(messages = (cur.badges.messages - old).coerceAtLeast(0)))
+        }
+    }
     suspend fun report(userId: String, reason: String, messageId: String? = null) {
         post<JsonObject>("/api/messages", buildJsonObject { put("action", "report"); put("userId", userId); put("reason", reason); messageId?.let { put("messageId", it) } })
     }
@@ -976,13 +985,13 @@ class GrooveSocial @Inject constructor(
     }
 
     // ---------------------------------------------------------------- Hooks
-    @Serializable data class HookTime(val startMs: Long = 0, val endMs: Long = 0, val source: String = "default")
+    @Serializable data class HookTime(val startMs: Whole = 0, val endMs: Whole = 0, val source: String = "default")
     @Serializable data class HookTaste(
         val artists: Map<String, Double> = emptyMap(),
         val seen: List<String> = emptyList(),
         val kept: List<String> = emptyList(),
         val unchanged: Boolean = false,
-        val syncTime: Long = 0,
+        val syncTime: Whole = 0,
     )
     @Serializable private data class HookTimes(val hooks: Map<String, HookTime> = emptyMap())
     data class HookSignal(val trackId: String, val artist: String, val kind: String)
@@ -1034,27 +1043,27 @@ class GrooveSocial @Inject constructor(
     }
 
     // ---------------------------------------------------------------- community (SWR cached)
-    @Serializable data class CuratorRow(val user: Person = Person(), val stealsThisWeek: Int = 0, val stealsTotal: Int = 0, val badge: String? = null)
+    @Serializable data class CuratorRow(val user: Person = Person(), val stealsThisWeek: Count = 0, val stealsTotal: Count = 0, val badge: String? = null)
     @Serializable data class Charts(val curators: List<CuratorRow> = emptyList(), val playlists: List<PublicCard> = emptyList())
-    @Serializable data class Twin(val id: String = "", val username: String = "", val match: Int = 0, val sharedArtists: List<String> = emptyList(), val isFriend: Boolean = false)
+    @Serializable data class Twin(val id: String = "", val username: String = "", val match: Count = 0, val sharedArtists: List<String> = emptyList(), val isFriend: Boolean = false)
     @Serializable data class Twins(val twins: List<Twin> = emptyList(), val needMore: Boolean = false)
-    @Serializable data class Votes(val a: Int = 0, val b: Int = 0)
+    @Serializable data class Votes(val a: Count = 0, val b: Count = 0)
     @Serializable data class Battle(
         val id: String = "",
         val theme: String = "",
         val a: PublicCard? = null,
         val b: PublicCard? = null,
         val votes: Votes = Votes(),
-        val endsAt: Long = 0,
+        val endsAt: Whole = 0,
         val status: String = "active",
         val winner: String? = null,
         val myVote: String? = null,
         val startedBy: String = "",
     )
     @Serializable data class Battles(val active: List<Battle> = emptyList(), val recent: List<Battle> = emptyList())
-    @Serializable data class Bounty(val id: String = "", val userId: String = "", val username: String = "", val text: String = "", val status: String = "open", val answers: Int = 0, val createdAt: Long = 0)
-    @Serializable data class BountyAnswer(val id: String = "", val userId: String = "", val username: String = "", val track: SongCard = SongCard(), val note: String = "", val picked: Boolean = false, val createdAt: Long = 0)
-    @Serializable data class Leader(val id: String = "", val username: String = "", val points: Int = 0)
+    @Serializable data class Bounty(val id: String = "", val userId: String = "", val username: String = "", val text: String = "", val status: String = "open", val answers: Count = 0, val createdAt: Whole = 0)
+    @Serializable data class BountyAnswer(val id: String = "", val userId: String = "", val username: String = "", val track: SongCard = SongCard(), val note: String = "", val picked: Boolean = false, val createdAt: Whole = 0)
+    @Serializable data class Leader(val id: String = "", val username: String = "", val points: Count = 0)
     @Serializable data class Bounties(val bounties: List<Bounty> = emptyList(), val leaders: List<Leader> = emptyList())
     @Serializable data class BountyDetail(val bounty: Bounty = Bounty(), val answers: List<BountyAnswer> = emptyList(), val isMine: Boolean = false)
 

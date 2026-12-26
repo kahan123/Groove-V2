@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Track } from '../../electron/types';
 import { PEAKS } from '../audio/analysis';
 import { awake, isAwake } from '../engine/clock';
@@ -6,7 +6,7 @@ import { frame, onFrame } from '../engine/frame';
 import { useSongMap } from '../engine/songMap';
 import { Icon, type IconName } from '../ui/icons';
 import { Water } from './card';
-import { Spring, usePool, Wet } from './world';
+import { Spring, usePool, useWet, Wet } from './world';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 const clock = (ms: number) => {
@@ -52,7 +52,7 @@ interface BtnProps {
 const WET = { lg: 'h-[58px] px-7 text-[19px]', md: 'h-[48px] px-5 text-[17px]', sm: 'h-[40px] px-4 text-[15.5px]' };
 const DRY = { lg: 'h-[52px] px-6 text-[16.5px] rounded-[15px]', md: 'h-[44px] px-[18px] text-[15.5px] rounded-[13px]', sm: 'h-[36px] px-3.5 text-[14.5px] rounded-[11px]' };
 export function Btn({ kind = 'bronze', ...p }: BtnProps) {
-  const wet = useContext(Wet);
+  const wet = useWet();
   if (wet && kind !== 'ghost') return <DropBtn {...p} filled={kind !== 'cream'} />;
   const { size = 'md', icon, onClick, disabled, loading, className = '', title, type = 'button', children, pressed } = p;
   return (
@@ -73,7 +73,7 @@ function DropBtn({ filled, size = 'md', icon, onClick, disabled, loading, classN
 }
 
 export function IconBtn({ icon, label, onClick, size = 40, iconSize = 22, className = '', active, disabled, style }: { icon: IconName; label: string; onClick?: (e: React.MouseEvent) => void; size?: number; iconSize?: number; className?: string; active?: boolean; disabled?: boolean; style?: React.CSSProperties }) {
-  const wet = useContext(Wet);
+  const wet = useWet();
   const inner = <Icon name={icon} size={iconSize} />;
   const all = { 'aria-label': label, title: label, onClick, disabled, type: 'button' as const };
   if (active && wet) return <ActiveIcon {...all} className={className} style={{ width: size, height: size, ...style }}>{inner}</ActiveIcon>;
@@ -109,7 +109,7 @@ interface Choices<T extends string> {
   height?: number;
 }
 export function Segmented<T extends string>(p: Choices<T>) {
-  return useContext(Wet) ? <Mercury {...p} /> : <Tabs {...p} />;
+  return useWet() ? <Mercury {...p} /> : <Tabs {...p} />;
 }
 /** The ordinary one: a marker that slides to what you chose. */
 function Tabs<T extends string>({ options, value, onChange, className = '', height = 44 }: Choices<T>) {
@@ -268,7 +268,7 @@ export function Field({ value, onChange, placeholder, icon, type = 'text', onEnt
 /** Open sheets, lowest first. Only the top one listens to Escape. */
 const sheets: symbol[] = [];
 /** A card that comes up over the page: from the bottom on a phone, in the middle of a window. */
-export function Modal({ open, onClose, title, children, width = 560, footer, dismissible = true }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; width?: number; footer?: React.ReactNode; dismissible?: boolean }) {
+export function Modal({ open, onClose, title, head, children, width = 560, footer, dismissible = true }: { open: boolean; onClose: () => void; title?: string; /** Stands where the title would. */ head?: React.ReactNode; children: React.ReactNode; width?: number; footer?: React.ReactNode; dismissible?: boolean }) {
   const [pull, setPull] = useState(0);
   const from = useRef<number | null>(null);
   const close = useRef(onClose);
@@ -307,7 +307,7 @@ export function Modal({ open, onClose, title, children, width = 560, footer, dis
             }}
           >
             <i className="grip" aria-hidden />
-            <h3 className="hk m-0 min-w-0 flex-1 text-[23px] !leading-[1.15]">{title}</h3>
+            {head ? <div className="min-w-0 flex-1">{head}</div> : <h3 className="hk m-0 min-w-0 flex-1 text-[23px] !leading-[1.15]">{title}</h3>}
             {dismissible && <IconBtn icon="close" label="Close" size={36} iconSize={18} onClick={onClose} />}
           </div>
           <div className="scroll min-h-0 flex-auto px-5 pb-6 pt-2">{children}</div>
@@ -501,7 +501,7 @@ function PlayMark({ playing, buffering, size }: { playing: boolean; buffering?: 
   );
 }
 export function PlayDrop(p: PlayProps) {
-  const wet = useContext(Wet);
+  const wet = useWet();
   if (wet) return <PlayPool {...p} />;
   const { playing, onClick, size = 64, label, buffering, clear } = p;
   const s = Math.round(size * 0.86);

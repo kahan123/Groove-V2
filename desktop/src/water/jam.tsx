@@ -107,6 +107,12 @@ function Lobby() {
           Invite a friend from their profile
         </button>
       </p>
+      <p className="m-0 mt-2.5 text-[15px] ink2">
+        Or see who has their door open:{' '}
+        <button className="font-semibold text-[var(--ink)] underline underline-offset-4" onClick={() => nav.go({ name: 'community', tab: 'rooms' })}>
+          Open rooms
+        </button>
+      </p>
     </div>
   );
 }

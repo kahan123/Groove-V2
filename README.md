@@ -42,9 +42,9 @@ GROOVE_API_BASE=http://127.0.0.1:5190 npm start                     # Windows
 
 ```bash
 cd desktop && npm test          # 118 tests
-cd backend && npm test          # 60 tests
-cd services/social && npm test  # 13 tests
-./gradlew testProdDebugUnitTest # 72 tests
+cd backend && npm test          # 62 tests
+cd services/social && npm test  # 14 tests
+./gradlew testProdDebugUnitTest # 78 tests
 ```
 
 Groove plays music from public catalogues and hosts none itself. It is a personal project, not affiliated with YouTube, Spotify, Apple or any label.

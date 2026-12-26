@@ -53,6 +53,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -92,7 +95,8 @@ class MainViewModel @Inject constructor(
     /** App-scoped Hooks queue with startup preloading on any network. */
     val hookFeedStore: com.groove.music.ui.screens.hooks.HookFeedStore,
     val downloads: com.groove.music.player.DownloadQueue,
-) : ViewModel() {
+    private val news: com.groove.music.social.NewsWatch,
+) : ViewModel(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.groove.music.Guard.handler)) {
 
     val playerState: StateFlow<PlayerState> = playbackController.playerState
 
@@ -320,49 +324,14 @@ class MainViewModel @Inject constructor(
 
     private var isInForeground = true
 
-    init {
-        // Signed in: this phone can be reached by push, and only checks for messages itself when it can't be.
-        // (While Groove is open the screens keep up with messages; twice was once too many.)
-        viewModelScope.launch {
-            cloudAccount.map { if (it.isSignedIn) it.userId else null }
-                .distinctUntilChanged()
-                .collectLatest { user ->
-                    if (user == null) {
-                        social.clearActiveUser()
-                        return@collectLatest
-                    }
-                    social.activateUser(user)
-                    val token = com.groove.music.social.GroovePush.token() ?: run {
-                        if (com.groove.music.social.GroovePush.configured) delay(3_000L)
-                        com.groove.music.social.GroovePush.token()
-                    }
-                    if (token != null && runCatching { social.registerPush(token) }.isSuccess) return@collectLatest
-                    var messages: Int? = null
-                    var notes: Int? = null
-                    val told = LinkedHashSet<String>()
-                    while (true) {
-                        delay(5 * 60_000L)
-                        if (isInForeground) {
-                            messages = null
-                            notes = null
-                            continue
-                        }
-                        val b = social.syncNow(includePresence = false) ?: continue
-                        if (messages != null && b.messages > messages) {
-                            social.conversationsFlow.value.orEmpty().filter { !it.muted && it.unread > 0 && told.add("m${it.convId}${it.lastAt}") }.forEach { c ->
-                                com.groove.music.social.GroovePush.show(context, c.with.username.ifBlank { "Groove" }, c.last?.preview.orEmpty().ifBlank { "New message" }, mapOf("type" to "message", "with" to c.with.id))
-                            }
-                        }
-                        if (notes != null && b.notifications > notes) {
-                            social.notificationsFlow.value.orEmpty().filter { it.readAt == null && told.add("n${it.id}") }.take(3).forEach { n ->
-                                com.groove.music.social.GroovePush.show(context, n.title.ifBlank { "Groove" }, n.body, buildMap { put("type", n.type); n.fromUserId?.let { put("userId", it) }; putAll(n.data) })
-                            }
-                        }
-                        messages = b.messages
-                        notes = b.notifications
-                    }
-                }
-        }
+    /**
+     * Everything that runs by itself. Started from the very end of this class: some of it answers at once (a song
+     * may already be on when the screen opens again), and then all of this class has to be there.
+     */
+    private fun begin() {
+        // Messages and requests: by Firebase when it can reach this phone, else Groove looks by itself.
+        news.start()
+        viewModelScope.launch { cloudAccount.map { it.isSignedIn }.distinctUntilChanged().collect { if (!it) social.clearActiveUser() } }
         viewModelScope.launch { downloads.notices.collect { _transientNotice.value = it } }
         downloads.resume()
         // AI credits: load when AI is on and someone is signed in, then refresh every 10 minutes.
@@ -467,6 +436,7 @@ class MainViewModel @Inject constructor(
         com.groove.music.social.GroovePush.isAppForeground = false
         playbackController.flushPlaybackTelemetry()
         com.groove.music.social.GroovePush.currentActiveChatUserId = null
+        viewModelScope.launch { news.seen() }
         viewModelScope.launch { tellPresence() }
         cloudSyncRepository.flushEverythingNow()
     }
@@ -578,25 +548,7 @@ class MainViewModel @Inject constructor(
 
     fun toggleLike(played: Track) {
         viewModelScope.launch {
-            // An album version playing in place of a liked music video: the like belongs to the video.
-            val track = played.albumAudioOf
-                ?.takeIf { it in libraryRepository.observeLikedTrackIds().first() }
-                ?.let { libraryRepository.getTrackById(it) }
-                ?: played
-            val likedNow = libraryRepository.toggleLike(track)
-            if (likedNow) {
-                preferencesDataStore.clearUnlikedTrackId(track.id)
-                preferencesDataStore.recordUndislikedTrackId(track.id)
-            } else {
-                preferencesDataStore.recordUnlikedTrackId(track.id)
-            }
-            cloudSyncRepository.trackAction(
-                type = if (likedNow) "track_like" else "track_unlike",
-                targetId = track.id,
-                targetTitle = track.title,
-                targetSubtitle = track.artist,
-                triggerVaultSync = true,
-            )
+            val (track, likedNow) = playbackController.toggleLike(played)
             // Waits for Wi-Fi by itself.
             if (likedNow && !track.isLocal && userSettings.value.autoCacheLikedWifi && libraryRepository.getTrackById(track.id)?.isDownloaded != true) {
                 downloads.add(listOf(track), wifi = true, quiet = true)
@@ -837,6 +789,7 @@ class MainViewModel @Inject constructor(
     fun switchSavedAccount(userId: String) {
         viewModelScope.launch {
             com.groove.music.social.GroovePush.token()?.let { runCatching { social.unregisterPush(it) } }
+            news.stop()
             hookFeedStore.clearForAccountSwitch()
             social.clearActiveUser()
             playbackController.clearForAccountSwitch()
@@ -870,6 +823,7 @@ class MainViewModel @Inject constructor(
     /** Signs out properly: no more push for this account here, its queue goes, and what changed is uploaded first. */
     suspend fun leaveAccount() {
         com.groove.music.social.GroovePush.token()?.let { runCatching { social.unregisterPush(it) } }
+        news.stop()
         hookFeedStore.clearForAccountSwitch()
         social.clearActiveUser()
         playbackController.clearForAccountSwitch()
@@ -881,6 +835,7 @@ class MainViewModel @Inject constructor(
         val token = com.groove.music.social.GroovePush.token()
         return cloudSyncRepository.deleteAccount().onSuccess {
             token?.let { runCatching { social.unregisterPush(it) } }
+            news.stop()
             hookFeedStore.clearForAccountSwitch()
             social.clearActiveUser(deleteDiskForUserId = uid)
             playbackController.clearForAccountSwitch()
@@ -1402,4 +1357,8 @@ class MainViewModel @Inject constructor(
     }
 
     suspend fun savedSongsBytes(): Long = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { cacheManager.getDownloadsBytes(libraryRepository.observeDownloadedTracks().first().filter { !it.isLocal }) }
+
+    init {
+        begin()
+    }
 }

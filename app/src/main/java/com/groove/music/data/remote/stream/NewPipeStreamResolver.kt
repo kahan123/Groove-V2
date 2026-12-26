@@ -42,6 +42,9 @@ class NewPipeStreamResolver @Inject constructor(
     private val gone = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     override fun isGone(videoId: String): Boolean = videoId in gone
 
+    private val reasons = ConcurrentHashMap<String, String>()
+    override fun whyNot(videoId: String): String? = reasons[videoId]
+
     /**
      * YouTube sometimes asks a connection to slow down. Asking on only makes it last longer, so Groove rests:
      * a minute the first time, longer when it happens again right after.
@@ -241,8 +244,9 @@ class NewPipeStreamResolver @Inject constructor(
                 resolved
             }
 
-            if (result.isSuccess) return result.also { rests = 0 }
+            if (result.isSuccess) return result.also { rests = 0; reasons.remove(videoId) }
             lastError = result.exceptionOrNull()
+            lastError?.let { reasons[videoId] = it.message?.take(200) ?: it.javaClass.name }
             if (askedToRest(lastError)) {
                 restUntil = System.currentTimeMillis() + 60_000L * (1 shl rests.coerceAtMost(4))
                 rests++

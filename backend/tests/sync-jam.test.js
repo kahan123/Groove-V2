@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeVaultDocuments } from '../lib/vaultMerge.js';
-import { mergeHostQueue, orderByVotes } from '../api/jam.js';
+import { mergeHostQueue, orderByVotes, view } from '../api/jam.js';
 
 const song = (id, addedAt = 1) => ({ id, title: id, artist: 'A', addedAt });
 
@@ -37,4 +37,13 @@ test('Jam: a song a guest added a moment ago survives the host changing the queu
 test('Jam: votes move songs that are still to come, never the one playing', () => {
   const q = [{ key: 'a', votes: [] }, { key: 'b', votes: [] }, { key: 'c', votes: ['x', 'y'] }, { key: 'd', votes: ['x'] }];
   assert.deepEqual(orderByVotes(q, 0).map((t) => t.key), ['a', 'c', 'd', 'b']);
+});
+
+test('a room answers in whole milliseconds, also with a slowed song', () => {
+  // Apps up to 6.3.0 closed when they got a fraction here.
+  const room = { roomCode: 'TIDE42', hostUserId: 'h', queue: [{ key: 'k', id: 'a', durationMs: 209370.61 }], currentIndex: 0, positionMs: 1234.56, stateAt: 1000, isPlaying: true, rate: 0.84, participants: [] };
+  for (const now of [1007, 5333, 9_999_999]) {
+    const v = view(room, 'g', { now });
+    for (const k of ['positionMs', 'effectivePositionMs', 'stateAt']) assert.ok(Number.isInteger(v[k]), `${k} is ${v[k]}`);
+  }
 });

@@ -85,12 +85,20 @@ class WaterBridge(
         suspend fun openFile(): android.net.Uri?
         suspend fun openMusic(): List<android.net.Uri>
         suspend fun hear(): String?
+        /** Whether Groove may notify you; asks when it may not. */
+        suspend fun allowAlerts(): Boolean
+        /** Brings the keyboard up for the box the cursor is in. */
+        fun keys()
         fun open(url: String)
         fun look(day: Boolean)
     }
 
     private val life = kotlinx.coroutines.SupervisorJob(parent.coroutineContext[kotlinx.coroutines.Job])
-    private val scope = CoroutineScope(parent.coroutineContext + life)
+    private val scope = CoroutineScope(parent.coroutineContext + life + com.groove.music.Guard.handler)
+
+    /** Writing out a big library takes a while on a slow phone, so it happens beside the screen, one thing at a time and in order. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val desk = Dispatchers.Default.limitedParallelism(1)
 
     /** The page is gone: nothing here may go on listening, or take messages meant for the new one. */
     fun close() {
@@ -107,7 +115,7 @@ class WaterBridge(
     /** While the app is off screen only the latest of each thing is kept, for when it comes back. */
     private val latest = LinkedHashMap<String, String>()
     private val passing = setOf("player", "queue", "lyrics", "snippet", "settings", "jam", "video", "saving", "liked", "disliked", "downloads", "local", "history", "memories", "searches", "account", "albums", "folders", "messages")
-    var away = false
+    @Volatile var away = false
         set(v) {
             field = v
             if (v) return
@@ -149,7 +157,7 @@ class WaterBridge(
 
     @JavascriptInterface fun call(id: Int, name: String, args: String) {
         scope.launch {
-            val a = runCatching { JSONArray(args) }.getOrDefault(JSONArray())
+            val a = withContext(desk) { runCatching { JSONArray(args) }.getOrDefault(JSONArray()) }
             runCatching { run(name, a) }
                 .onSuccess { push(obj("t" to "reply", "id" to id, "v" to (if (it is Unit) null else it))) }
                 .onFailure { push(obj("t" to "reply", "id" to id, "error" to (it.message ?: "That didn’t work. Try again."))) }
@@ -158,11 +166,11 @@ class WaterBridge(
 
     // ------------------------------------------------------------------ what changes by itself
     private fun <T> watch(f: Flow<T>, wait: Long = 0, use: suspend (T) -> Unit) {
-        scope.launch { (if (wait > 0) f.debounce(wait) else f).collect { use(it) } }
+        scope.launch(desk) { (if (wait > 0) f.debounce(wait) else f).collect { com.groove.music.Guard.quietly { use(it) } } }
     }
     private val sent = HashMap<String, Long>()
 
-    private fun playlists(all: List<Playlist>) {
+    @Synchronized private fun playlists(all: List<Playlist>) {
         // Only the ones that changed travel; a big library stays quick.
         val changed = all.filter { p ->
             val sum = p.updatedAt * 31 + p.tracks.size * 7L + p.name.hashCode() + (p.artworkUrl?.hashCode() ?: 0) + p.tracks.fold(0L) { h, t -> h * 31 + t.id.hashCode() }
@@ -170,7 +178,7 @@ class WaterBridge(
         }
         push("playlists", obj("order" to all.arr { it.id }, "changed" to changed.arr { it.json() }))
     }
-    private suspend fun fresh(vararg what: String) {
+    private suspend fun fresh(vararg what: String) = withContext(desk) {
         for (w in what) when (w) {
             "liked" -> push("liked", library.observeLikedTracks().first().arr { it.json() })
             "disliked" -> push("disliked", library.observeDislikedTracks().first().arr { it.json() })
@@ -220,7 +228,7 @@ class WaterBridge(
         watch(cloud.activeMessages) { l -> push("messages", l.arr { it.json() }) }
         watch(combine(vm.userSettings, vm.playerState.map { it.audioFx }.distinctUntilChanged()) { s, fx -> s to fx }) { (s, fx) ->
             push("settings", s.json(fx))
-            host.look(s.themePack == StudioThemePack.DYNAMIC_ALBUM || s.themePack == StudioThemePack.ANALOG_GOLD)
+            withContext(Dispatchers.Main) { host.look(s.themePack == StudioThemePack.DYNAMIC_ALBUM || s.themePack == StudioThemePack.ANALOG_GOLD) }
         }
         watch(vm.playerState.map { it.queue }.distinctUntilChanged { a, b -> a === b || a == b }) { q -> push("queue", obj("songs" to q.arr { it.json() }, "i" to vm.playerState.value.currentIndex)) }
         watch(vm.playerState.map { Bits(it.currentIndex, it.isPlaying, it.isBuffering, it.durationMs, it.shuffleEnabled, it.repeatMode, it.sleepTimerRemainingMs?.let { ms -> ms / 1000 }, it.activeOutputDeviceName, it.userAddedTrackIds, it.mixNote) }.distinctUntilChanged()) { b ->
@@ -236,6 +244,8 @@ class WaterBridge(
             )
         }) { push("lyrics", it) }
         watch(vm.jamRoom) { r -> push("jam", r?.json()) }
+        watch(com.groove.music.Guard.notes) { push("oops", it) }
+        watch(com.groove.music.social.GroovePush.arrived) { push("news", null) }
         watch(vm.videoMode) { push("video", it) }
         watch(vm.downloads.progress) { p -> push("saving", p?.takeIf { it.total > 1 }?.let { obj("done" to it.done, "total" to it.total, "title" to it.title) }) }
         watch(vm.transientNotice.filterNotNull()) { if (it.isNotBlank()) push("notice", it); vm.dismissTransientNotice() }
@@ -409,7 +419,18 @@ class WaterBridge(
                 cloud.syncProfileMetadata(p.text("username") ?: now.username.orEmpty(), if (p.has("avatarIndex")) p.optInt("avatarIndex") else now.avatarIndex, if (p.has("avatarColorArgb")) p.optLong("avatarColorArgb") else now.avatarColorArgb).getOrThrow()
             }.also { fresh("account") }
             "dismissMessage" -> cloud.dismissBroadcastMessage(s(0))
-            "inChat" -> { com.groove.music.social.GroovePush.currentActiveChatUserId = s(0).ifBlank { null } }
+            "inChat" -> {
+                val with = s(0).ifBlank { null }
+                com.groove.music.social.GroovePush.currentActiveChatUserId = with
+                if (with != null) {
+                    com.groove.music.social.GroovePush.clear(web.context, with)
+                    if (s(1).isNotBlank()) withContext(desk) { com.groove.music.social.GroovePush.remember(web.context, with, s(1)) }
+                }
+                Unit
+            }
+            "alerts" -> com.groove.music.social.GroovePush.isPermitted(web.context)
+            "allowAlerts" -> host.allowAlerts()
+            "keys" -> host.keys()
             "removeAccount" -> cloud.removeSavedAccount(s(0)).also { fresh("account") }
             "resetPassword" -> obj("sent" to true, "message" to cloud.requestPasswordReset(s(0)).getOrThrow())
             "newPassword" -> obj("reset" to true, "message" to cloud.confirmPasswordReset(s(0), s(1), s(2)).getOrThrow())
@@ -478,6 +499,8 @@ class WaterBridge(
             "copy" -> (web.context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Groove", s(0)))
             "paste" -> (web.context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(web.context)?.toString()
             "lastCrash" -> com.groove.music.LastCrash.take(web.context)
+            "drawing" -> com.groove.music.LastCrash.drawing(web.context, a.optBoolean(0))
+            "plain" -> com.groove.music.LastCrash.setPlain(web.context, a.optBoolean(0))
             "openLink" -> host.open(s(0))
             "hear" -> host.hear()
             "refreshSession" -> cloud.refreshSession().let { fresh("account") }

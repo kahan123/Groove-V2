@@ -1,11 +1,11 @@
 {
   "platform": "android",
-  "latestVersionCode": 23,
-  "latestVersionName": "6.3.0",
-  "minVersionCode": 23,
-  "minSupportedVersionCode": 23,
-  "websiteUrl": "/",
-  "directApkUrl": "/downloads/Groove-v6.3.0-release.apk",
-  "releaseNotes": "Songs start sooner, pages you’ve seen open at once and also without internet, a new widget, Jam that keeps everyone on the same second, and a whole new look.",
+  "latestVersionCode": 25,
+  "latestVersionName": "6.4.1",
+  "minVersionCode": 25,
+  "minSupportedVersionCode": 25,
+  "websiteUrl": "https://groove-studio-app.vercel.app/#download",
+  "directApkUrl": "https://groove-studio-app.vercel.app/downloads/Groove-v6.4.1-release.apk",
+  "releaseNotes": "Bug fixes.",
   "mandatory": true
 }

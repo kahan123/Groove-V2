@@ -16,7 +16,8 @@ import {
 } from '../lib/http.js';
 import oauthHandler from '../routes/auth/oauth.js';
 import adminHandler from '../api/admin.js';
-import versionHandler from '../api/version.js';
+import versionHandler, { heardBy } from '../api/version.js';
+import { RELEASE } from '../lib/release.js';
 import crypto from 'node:crypto';
 import { checkRateLimit, _resetRateLimits } from '../lib/rateLimit.js';
 import {
@@ -295,4 +296,12 @@ test('lyrics timing is shared only once listeners agree', async () => {
   assert.equal(r.offsetMs, 4150);
   assert.equal(r.votes, 3);
   assert.equal(agreedOffset(['x', null, 1500, 1600]).offsetMs, 1550);
+});
+
+test('versions below RELEASE.oldest must update, and nobody else', () => {
+  const release = { latestVersionCode: 27, minSupportedVersionCode: 25 };
+  for (const have of [0, 16, 23, 24]) assert.equal(heardBy(release, have).mandatory, true, `${have} is too old`);
+  for (const have of [25, 26, 27]) assert.equal(heardBy(release, have).mandatory, false, `${have} may go on`);
+  assert.equal(heardBy(release, 26, true).mandatory, true, 'an admin can insist');
+  assert.ok(RELEASE.oldest <= RELEASE.code);
 });

@@ -3,6 +3,7 @@ import type { AdminBroadcastMessage, AdminOverviewResponse, AdminUserDetailRespo
 import { bridge, useEng } from '../../engine/useEngine';
 import { CountUp } from '../effects';
 import { cleanDetail, cleanMessages, cleanOverview } from '../../engine/adminData';
+import { social, socialError, useFriendsCache } from '../../engine/social';
 import { Icon } from '../icons';
 import { Avatar, Btn, Chip, Confirm, Empty, Field, fmtTime, IconBtn, Label, Mono, relTime, SectionHead, Skeleton, Spinner, Switch, Tag, TextArea, useCompact } from '../kit';
 import { useNav } from '../nav';
@@ -11,6 +12,46 @@ const hours = (ms: number) => Math.round(ms / 3_600_000);
 
 /** What the console showed a moment ago, so coming back from a listener doesn't start over. Only in memory: these are other people's records. */
 let last: AdminOverviewResponse | null = null;
+
+/**
+ * Where you stand with someone, and the next step: ask to be friends, take that back, or say yes. An admin can ask
+ * anyone from here, also people who can't be found by their name.
+ */
+function AddFriend({ id, name, small }: { id: string; name: string; small?: boolean }) {
+  const e = useEng();
+  const nav = useNav();
+  const f = useFriendsCache();
+  const [busy, setBusy] = useState(false);
+  if (!f || id === e.vault?.account.user?.id) return small ? <span className="w-10 flex-none" /> : null;
+  const has = (l: { id: string }[]) => l.some((x) => x.id === id);
+  const act = async (action: string, say: string) => {
+    setBusy(true);
+    try {
+      const r = await social.friendAction(action, id);
+      e.notify(action === 'request' && r.relation === 'friends' ? `You and ${name} are friends` : say);
+      void social.friends(true).catch(() => {});
+    } catch (err) {
+      e.notify(socialError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [icon, label, run]: ['add' | 'check' | 'chat' | 'heart', string, () => void] = has(f.friends)
+    ? ['chat', 'Write a message', () => nav.go({ name: 'messages', with: id })]
+    : has(f.outgoing)
+      ? ['check', 'Request sent', () => void act('cancel', 'Request taken back')]
+      : has(f.incoming)
+        ? ['heart', 'Accept their request', () => void act('accept', `You and ${name} are friends`)]
+        : ['add', 'Add friend', () => void act('request', `${name} has your friend request`)];
+  if (has(f.blocked)) return small ? <span className="w-10 flex-none" /> : null;
+  return small ? (
+    <IconBtn icon={icon} label={icon === 'check' ? `Request sent to ${name}. Tap to take it back` : `${label}: ${name}`} size={40} iconSize={18} disabled={busy} active={icon === 'heart'} className={icon === 'check' ? 'ink3' : ''} onClick={run} />
+  ) : (
+    <Btn kind={icon === 'heart' ? 'bronze' : 'cream'} className={icon === 'heart' ? '' : 'ink'} icon={icon} loading={busy} title={icon === 'check' ? 'Tap to take it back' : undefined} onClick={run}>
+      {label}
+    </Btn>
+  );
+}
 
 export function AdminPage() {
   const e = useEng();
@@ -38,6 +79,7 @@ export function AdminPage() {
   };
   useEffect(() => {
     void load();
+    void social.friends().catch(() => {});
   }, []);
   const users = useMemo(
     () =>
@@ -116,7 +158,7 @@ export function AdminPage() {
           </div>
           <div className="satin overflow-hidden rounded-[22px]">
             {!compact && (
-              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_80px_70px_60px_60px] gap-3 border-b px-4 py-2.5 text-[12px] font-semibold ink2" style={{ borderColor: 'var(--divider)' }}>
+              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_80px_70px_60px_60px] gap-3 border-b py-2.5 pl-4 pr-[60px] text-[12px] font-semibold ink2" style={{ borderColor: 'var(--divider)' }}>
                 <span>Listener</span>
                 <span>Status</span>
                 <span>Plays</span>
@@ -145,15 +187,19 @@ export function AdminPage() {
                 </span>
               );
               return compact ? (
-                <button key={u.id} onClick={() => nav.go({ name: 'adminUser', id: u.id })} className="hover-row flex w-full items-center gap-3 border-b px-4 py-3 text-left text-[15px]" style={{ borderColor: 'var(--divider)' }}>
+                <div key={u.id} className="hover-row flex items-center border-b pr-2" style={{ borderColor: 'var(--divider)' }}>
+                <button onClick={() => nav.go({ name: 'adminUser', id: u.id })} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left text-[15px]">
                   {who}
                   <span className="flex-none text-right text-[13px] tnum">
                     <b className="block text-[16px]">{u.totalPlays}</b>
                     <span className="ink2">{u.totalPlays === 1 ? 'play' : 'plays'}</span>
                   </span>
                 </button>
+                <AddFriend id={u.id} name={u.username} small />
+                </div>
               ) : (
-                <button key={u.id} onClick={() => nav.go({ name: 'adminUser', id: u.id })} className="hover-row grid w-full grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_80px_70px_60px_60px] items-center gap-3 border-b px-4 py-2.5 text-left text-[14px]" style={{ borderColor: 'var(--divider)' }}>
+                <div key={u.id} className="hover-row flex items-center border-b pr-2" style={{ borderColor: 'var(--divider)' }}>
+                <button onClick={() => nav.go({ name: 'adminUser', id: u.id })} className="grid min-w-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_80px_70px_60px_60px] items-center gap-3 py-2.5 pl-4 pr-3 text-left text-[14px]">
                   {who}
                   <span className="truncate1 text-[13px]" style={{ color: u.isOnline ? 'var(--sage)' : 'var(--ink-2)' }}>
                     {status}
@@ -163,6 +209,8 @@ export function AdminPage() {
                   <span className="text-[13px] tnum">{u.playlistCount}</span>
                   <span className="text-[13px] tnum">{u.aiToday ?? 0}</span>
                 </button>
+                <AddFriend id={u.id} name={u.username} small />
+                </div>
               );
             })}
             {o && users.length === 0 && <p className="p-6 text-center text-[13.5px] ink2">No one matches.</p>}
@@ -394,6 +442,7 @@ export function AdminUserPage({ id }: { id: string }) {
   useEffect(() => {
     setD(null);
     void load();
+    void social.friends().catch(() => {});
   }, [id]);
   if (error) return <Empty icon="user" title="Couldn’t load this listener" body={error} />;
   if (!d)
@@ -433,8 +482,9 @@ export function AdminUserPage({ id }: { id: string }) {
             </div>
           </div>
         )}
+        <AddFriend id={u.id} name={u.username} />
         <Btn kind="cream" className="ink" icon="mail" onClick={() => setWriting((w) => !w)}>
-          Message
+          Send a notice
         </Btn>
         {!u.isAdmin && (
           <Btn kind="cream" className="ink" icon="lock" onClick={() => ((u as { banned?: boolean }).banned ? void admin({ action: 'unban', userId: u.id }).then(() => (e.notify(`${u.username} can sign in again`), load())).catch((err) => e.notify(err.message)) : setSure('ban'))}>

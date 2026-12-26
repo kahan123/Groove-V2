@@ -85,9 +85,10 @@ function Curve({ value, onChange }: { value: number[]; onChange: (v: number[]) =
   );
 }
 
-export function MoodMix() {
+/** `bare`: already opened, inside a sheet that has the title. */
+export function MoodMix({ bare }: { bare?: boolean }) {
   const e = useEng();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!bare);
   const [text, setText] = useState('');
   const [curve, setCurve] = useState(SHAPES[1][1]);
   const [busy, setBusy] = useState('');
@@ -119,9 +120,9 @@ export function MoodMix() {
       </Card>
     );
   return (
-    <div className="mt-3">
-      <Card level="44%" className="p-4">
-        <p className="m-0 mb-3 text-[18px] font-semibold">Draw a mood</p>
+    <div className={bare ? '' : 'mt-3'}>
+      <Card level="44%" dry={bare} className={bare ? '!bg-transparent !shadow-none' : 'p-4'}>
+        {bare ? <p className="m-0 mb-3 text-[15.5px] ink2">Pull the line up where the music should lift. The songs follow it.</p> : <p className="m-0 mb-3 text-[18px] font-semibold">Draw a mood</p>}
         <Curve value={curve} onChange={setCurve} />
         <div className="mt-3 flex flex-wrap gap-2">
           {SHAPES.map(([label, v]) => (

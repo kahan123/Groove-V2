@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.widget.RemoteViews
-import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -97,12 +97,12 @@ class GrooveWidgetProvider : AppWidgetProvider() {
             appWidgetIds: IntArray,
         ) {
             val manager = AppWidgetManager.getInstance(context)
-            if (artworkUrl.isNullOrBlank()) appWidgetIds.forEach { manager.updateAppWidget(it, fitting(context, manager, it, title, artist, isPlaying, null)) }
+            if (artworkUrl.isNullOrBlank()) appWidgetIds.forEach { com.groove.music.Guard.quietly { manager.updateAppWidget(it, fitting(context, manager, it, title, artist, isPlaying, null)) } }
 
             if (!artworkUrl.isNullOrBlank()) {
-                CoroutineScope(Dispatchers.IO).launch {
+                CoroutineScope(Dispatchers.IO + com.groove.music.Guard.handler).launch {
                     val bmp = loadBitmap(context, artworkUrl)
-                    if (artworkUrl == lastArtworkUrl) appWidgetIds.forEach { manager.updateAppWidget(it, fitting(context, manager, it, title, artist, lastIsPlaying, bmp)) }
+                    if (artworkUrl == lastArtworkUrl) appWidgetIds.forEach { com.groove.music.Guard.quietly { manager.updateAppWidget(it, fitting(context, manager, it, title, artist, lastIsPlaying, bmp)) } }
                 }
             }
         }
@@ -130,7 +130,8 @@ class GrooveWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             views.setOnClickPendingIntent(R.id.widget_root, launchPi)
-            views.setOnClickPendingIntent(R.id.widget_play_pause, playPausePi(context))
+            // With nothing to carry on with, play opens Groove so you can pick something.
+            views.setOnClickPendingIntent(R.id.widget_play_pause, if (isPlaying || PlayButtonReceiver.canCarryOn(context)) playPausePi(context) else launchPi)
             views.setOnClickPendingIntent(R.id.widget_next, serviceActionPi(context, PlaybackService.ACTION_WIDGET_NEXT, 12))
             views.setOnClickPendingIntent(R.id.widget_prev, serviceActionPi(context, PlaybackService.ACTION_WIDGET_PREV, 13))
             return views
@@ -139,7 +140,7 @@ class GrooveWidgetProvider : AppWidgetProvider() {
         /** The same as the button on headphones, so it also works when Groove is closed. */
         private fun playPausePi(context: Context): PendingIntent {
             val press = Intent(Intent.ACTION_MEDIA_BUTTON)
-                .setComponent(ComponentName(context, androidx.media3.session.MediaButtonReceiver::class.java))
+                .setComponent(ComponentName(context, PlayButtonReceiver::class.java))
                 .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
             return PendingIntent.getBroadcast(context, 11, press, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
@@ -155,7 +156,8 @@ class GrooveWidgetProvider : AppWidgetProvider() {
         }
 
         private suspend fun loadBitmap(context: Context, url: String): Bitmap? = runCatching {
-            val loader = ImageLoader.Builder(context).build()
+            // A new loader for every song would each keep listening to the network, until Android allows no more.
+            val loader = SingletonImageLoader.get(context)
             val req = ImageRequest.Builder(context)
                 .data(url.replace(Regex("=w\\d+-h\\d+"), "=w420-h420"))
                 .size(420)

@@ -27,7 +27,8 @@ import {
  *   GET ?unread=1                                   unread messages + unread notifications, for the badges
  *   GET ?with=userId[&before=ts]                    full page + songBox (skips writes when nothing is unread)
  *   GET ?with=userId&after=ts[&updatedAfter=ts]     delta poll: only new or edited messages (no songBox)
- *   POST { action: 'send', to, kind, clientId?, ... }
+ *   POST { action: 'send', to, kind, clientId?, replyTo?, ... }     replyTo: the message this one answers
+ *   POST { action: 'delete', messageId }                            takes back one of your own, for both of you
  *   POST { action: 'blend_accept' | 'blend_decline', messageId }
  *   POST { action: 'read', with } · { action: 'react', messageId, emoji } · { action: 'mute', with, muted }
  *   POST { action: 'request_accept' | 'request_decline', with }   answer someone who isn't a friend yet
@@ -47,7 +48,7 @@ export function cleanTrack(t) {
     artist: String(t.artist || 'Unknown artist').slice(0, 140),
     album: t.album ? String(t.album).slice(0, 160) : null,
     artworkUrl: typeof t.artworkUrl === 'string' && /^https?:\/\//i.test(t.artworkUrl) ? t.artworkUrl.slice(0, 500) : null,
-    durationMs: Math.max(0, Math.min(86_400_000, Number(t.durationMs) || 0)),
+    durationMs: Math.round(Math.max(0, Math.min(86_400_000, Number(t.durationMs) || 0))),
   };
 }
 
@@ -116,12 +117,20 @@ export function serialize(m) {
     clip: m.clip || null,
     jam: m.jam || null,
     groove: m.groove || null,
+    reply: m.reply || null,
+    deletedAt: m.deletedAt || null,
     reactions: m.reactions || {},
     createdAt: m.createdAt,
     updatedAt: m.updatedAt || m.createdAt,
     readAt: m.readAt || null,
     clientId: m.clientId || null,
   };
+}
+
+/** What an answer points at: enough to show it, also when the older message isn't loaded. */
+export function quoteOf(m) {
+  if (!m || m.deletedAt) return null;
+  return { id: m.id, from: m.from, kind: m.kind, preview: previewOf(m).slice(0, 140), artworkUrl: m.track?.artworkUrl || null };
 }
 
 const CLIENT_ID_RE = /^[A-Za-z0-9_.:-]{4,80}$/;
@@ -141,7 +150,8 @@ async function deliver(db, me, to, msg, request = null) {
   const doc = conv && 'value' in conv && !('convId' in conv) ? conv.value : conv;
   if (!doc?.mutedBy?.includes(to)) {
     const waiting = doc?.request?.status === 'pending';
-    await sendPush(db, to, { title: me.username, body: waiting ? 'wants to send you a message' : previewOf(msg), data: { type: 'message', with: me.id, messageId: msg.id }, tag: `chat_${msg.convId}` });
+    // No tag: every message arrives, also the ones sent while the phone was off.
+    await sendPush(db, to, { title: me.username, body: waiting ? 'wants to send you a message' : previewOf(msg), data: { type: 'message', with: me.id, name: me.username, messageId: msg.id, at: msg.createdAt, waiting: waiting ? '1' : '' } });
   }
 }
 
@@ -295,12 +305,14 @@ export default async function handler(req, res) {
         const dup = await messages.findOne({ convId, from: me.id, clientId }, { projection: { _id: 0 } });
         if (dup) return res.status(200).json({ message: serialize(dup), duplicate: true });
       }
+      const reply = body.replyTo ? quoteOf(await messages.findOne({ id: String(body.replyTo).slice(0, 80), convId }, { projection: { _id: 0 } })) : null;
       const msg = {
         id: newId(),
         convId,
         from: me.id,
         to: to.id,
         ...content,
+        ...(reply ? { reply } : {}),
         reactions: {},
         createdAt: now,
         updatedAt: now,
@@ -376,10 +388,24 @@ export default async function handler(req, res) {
       }
       return res.status(200).json({ ok: true });
     }
+    if (action === 'delete') {
+      const m = await messages.findOne({ id: String(body.messageId || ''), from: me.id }, { projection: { _id: 0 } });
+      if (!m) return res.status(404).json({ error: 'Message not found.' });
+      if (m.deletedAt) return res.status(200).json({ message: serialize(m) });
+      const gone = { kind: 'text', text: 'Message deleted', deletedAt: now, updatedAt: now };
+      await Promise.all([
+        messages.updateOne({ id: m.id }, { $set: gone, $unset: { note: '', track: '', playlist: '', clip: '', jam: '', groove: '', blend: '', reply: '', reactions: '' } }),
+        // Answers that quoted it, and the list of chats, don't repeat it either.
+        messages.updateMany({ convId: m.convId, 'reply.id': m.id }, { $set: { 'reply.kind': 'text', 'reply.preview': 'Message deleted', 'reply.artworkUrl': null, updatedAt: now } }),
+        convs.updateOne({ convId: m.convId, lastAt: m.createdAt }, { $set: { 'last.kind': 'text', 'last.preview': 'Message deleted' } }),
+      ]);
+      await bumpSync(db, [m.from, m.to], 'inbox', now);
+      return res.status(200).json({ message: serialize({ id: m.id, convId: m.convId, from: m.from, to: m.to, createdAt: m.createdAt, readAt: m.readAt, clientId: m.clientId, ...gone }) });
+    }
     if (action === 'react') {
       const emoji = String(body.emoji || '').slice(0, 8);
-      const m = await messages.findOne({ id: String(body.messageId || '') }, { projection: { _id: 0, from: 1, to: 1 } });
-      if (!m || (m.from !== me.id && m.to !== me.id)) return res.status(404).json({ error: 'Message not found.' });
+      const m = await messages.findOne({ id: String(body.messageId || '') }, { projection: { _id: 0, from: 1, to: 1, deletedAt: 1 } });
+      if (!m || m.deletedAt || (m.from !== me.id && m.to !== me.id)) return res.status(404).json({ error: 'Message not found.' });
       await messages.updateOne(
         { id: String(body.messageId) },
         emoji ? { $set: { [`reactions.${me.id}`]: emoji, updatedAt: now } } : { $set: { updatedAt: now }, $unset: { [`reactions.${me.id}`]: '' } }

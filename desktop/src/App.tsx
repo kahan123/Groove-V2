@@ -11,10 +11,12 @@ import { HooksPage } from './water/hooks';
 import { CommunityPage, FriendsPage, MessagesPage, ProfilePage } from './water/people';
 import { AccountPanel, AuthForm, AuthScreen, ImportPage, LoadingScreen, Offline, SettingsPage, Toasts, UpdateDialog } from './water/settings';
 import { AskBar } from './water/panels';
-import { Notes } from './water/fresh';
+import { BarTitle, Refresher, refreshNow, ShortcutsSheet } from './water/flow';
+import { NewsBanner, Notes } from './water/fresh';
 import { jamCodeIn } from './engine/jam';
 import { TourProvider } from './water/tour';
 import { awake } from './engine/clock';
+import { frame } from './engine/frame';
 import { World } from './water/world';
 import { IconBtn, MenuHost, Modal } from './ui/kit';
 import { NavContext, type Nav, type PlayerPanel, type Route } from './ui/nav';
@@ -35,12 +37,36 @@ export default function App({ use = useEngine }: { use?: () => Engine }) {
   );
 }
 
+/** Phones close pages that aren't in front when memory runs short. The app then opens the page with #back, and it's where it was. */
+const WHERE = 'groove.where';
+function whereWas(): Route[] {
+  try {
+    const w = JSON.parse(localStorage.getItem(WHERE) || 'null') as { at: number; stack: Route[] } | null;
+    if (location.hash === '#back' && w && Date.now() - w.at < 6 * 3600_000 && w.stack.length) {
+      // Only this once: a page that can't be shown shouldn't be opened again and again.
+      localStorage.removeItem(WHERE);
+      history.replaceState(null, '', location.pathname + location.search);
+      return w.stack;
+    }
+  } catch {
+    /* Home, then. */
+  }
+  return [{ name: 'home' }];
+}
+
 function Shell() {
   const e = useEng();
   useKeepers();
-  const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
+  const [stack, setStack] = useState<Route[]>(whereWas);
   const route = stack[stack.length - 1];
   const [playerOpen, setPlayerOpen] = useState(false);
+  useEffect(() => {
+    try {
+      localStorage.setItem(WHERE, JSON.stringify({ at: Date.now(), stack: stack.slice(-6) }));
+    } catch {
+      /* Then it opens at Home. */
+    }
+  }, [stack]);
   const [playerPanel, setPlayerPanel] = useState<PlayerPanel>('cover' as PlayerPanel);
   const [accountOpen, setAccountOpen] = useState(false);
   const [addTrack, setAddTrack] = useState<Track | Track[] | null>(null);
@@ -50,6 +76,7 @@ function Shell() {
   const [poster, setPoster] = useState(false);
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [keys, setKeys] = useState(false);
   // The first time your library is ready, the room is set once: rail, page, then the player bar.
   const inside = !!e.vault?.account.token;
   const [arriving, setArriving] = useState(true);
@@ -132,33 +159,54 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [e.pendingImport, inside]);
 
-  // Keyboard: Ctrl+K ask, Ctrl+F search, Space play/pause, Ctrl+←/→ skip, Alt+← back.
+  // Keyboard: everything in the list behind "?" (water/flow.tsx).
+  const quiet = useRef(0.8);
   useEffect(() => {
     const k = (ev: KeyboardEvent) => {
       const el = ev.target as HTMLElement | null;
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
-        ev.preventDefault();
-        setAsking((x) => !x);
-      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'f') {
-        ev.preventDefault();
-        go({ name: 'explore', focus: Date.now() });
-      } else if (!typing && ev.code === 'Space' && el?.tagName !== 'BUTTON') {
-        ev.preventDefault();
-        void e.togglePlay();
-      } else if (ev.ctrlKey && ev.key === 'ArrowRight') {
-        ev.preventDefault();
-        e.next();
-      } else if (ev.ctrlKey && ev.key === 'ArrowLeft') {
-        ev.preventDefault();
-        e.prev();
-      } else if (ev.altKey && ev.key === 'ArrowLeft') {
-        back();
-      }
+      const ctrl = ev.ctrlKey || ev.metaKey;
+      const key = ev.key.toLowerCase();
+      const did = () => ev.preventDefault();
+      if (ctrl && key === 'k') return did(), setAsking((x) => !x);
+      if (ctrl && key === 'f') return did(), go({ name: 'explore', focus: Date.now() });
+      if (!e.vault?.account.token) return;
+      if (ctrl && /^[1-5]$/.test(key)) return did(), go({ name: (['home', 'explore', 'hooks', 'library', 'more'] as const)[Number(key) - 1] });
+      if (ctrl && key === 'l' && e.currentTrack) return did(), void e.like(e.currentTrack).then(() => e.notify(e.likedSet.has(e.currentTrack!.id) ? 'Out of your liked songs' : 'Liked'));
+      if (ev.key === 'F5') return did(), void refreshNow();
+      if (ev.altKey && ev.key === 'ArrowLeft') return did(), back();
+      if (typing) return;
+      const loud = (v: number) => (did(), e.setVolume(Math.max(0, Math.min(1, v))));
+      if (ctrl && ev.key === 'ArrowRight') return did(), e.next();
+      if (ctrl && ev.key === 'ArrowLeft') return did(), e.prev();
+      if (ctrl && ev.key === 'ArrowUp') return loud(e.volume + 0.06);
+      if (ctrl && ev.key === 'ArrowDown') return loud(e.volume - 0.06);
+      if (ev.shiftKey && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && el?.getAttribute('role') !== 'slider' && e.currentTrack) return did(), e.seek(Math.max(0, Math.min((frame.durationMs || 0) - 1000, frame.positionMs + (ev.key === 'ArrowRight' ? 10_000 : -10_000))));
+      if (ctrl || ev.altKey) return;
+      if (ev.key === '?') return did(), setKeys((x) => !x);
+      if (ev.key === '/') return did(), go({ name: 'explore', focus: Date.now() });
+      if (document.querySelector('[role=dialog],[role=menu]')) return;
+      // Hooks has its own song, and its own space bar.
+      const hooks = stackRef.current[stackRef.current.length - 1].name === 'hooks' && !playerOpenRef.current;
+      if (ev.code === 'Space' && el?.tagName !== 'BUTTON' && !hooks) return did(), void e.togglePlay();
+      if (key === 'm') return loud(e.volume > 0.01 ? ((quiet.current = e.volume), 0) : quiet.current);
+      if (!e.currentTrack || hooks) return;
+      if (key === 's') e.toggleShuffle(), e.notify(e.shuffleEnabled ? 'Shuffle off' : 'Shuffle on');
+      else if (key === 'r') e.cycleRepeat(), e.notify(e.repeatMode === 'OFF' ? 'Repeating the queue' : e.repeatMode === 'ALL' ? 'Repeating this song' : 'Repeat off');
+      else if (key === 'q') nav.openPlayer('queue');
+      else if (key === 'l' && !playerOpenRef.current) nav.openPlayer('lyrics');
+    };
+    // The button on the side of a mouse.
+    const side = (ev: MouseEvent) => {
+      if (ev.button === 3) ev.preventDefault(), playerOpenRef.current ? setPlayerOpen(false) : back();
     };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [back, e, go]);
+    window.addEventListener('mouseup', side);
+    return () => {
+      window.removeEventListener('keydown', k);
+      window.removeEventListener('mouseup', side);
+    };
+  }, [back, e, go, nav]);
 
   const page = (() => {
     switch (route.name) {
@@ -210,8 +258,18 @@ function Shell() {
     return () => clearTimeout(t);
   }, []);
   const hasTrack = !!e.currentTrack;
-  const state = useRef({ playerOpen, playerPanel, stack });
-  state.current = { playerOpen, playerPanel, stack };
+  const state = useRef({ playerOpen, playerPanel, stack, e });
+  state.current = { playerOpen, playerPanel, stack, e };
+  /** Asked for from the icon on the home screen before the library was there. */
+  const [owed, setOwed] = useState('');
+  useEffect(() => {
+    if (!owed || !inside || !e.vault) return;
+    setOwed('');
+    const liked = e.vault.likedTracks;
+    if (liked.length) e.playAll(liked, true, 'Liked');
+    else e.notify('Like a few songs first, then they play from here');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owed, inside, e.vault]);
   useEffect(() => {
     // The phone's back button: whatever is on top goes first.
     Object.assign(window, {
@@ -239,6 +297,11 @@ function Shell() {
       else if (a === 'community') go({ name: 'community', tab: tab as 'charts' });
       else if (a === 'blend' || a === 'jam') go({ name: 'together', tab: a });
       else if (a === 'friends' || a === 'notifications') go({ name: 'friends', tab: tab as 'friends' });
+      else if (a === 'search') go({ name: 'explore' }), setTimeout(() => dispatchEvent(new CustomEvent('groove:focus-search')), 350);
+      else if (a === 'ai') go({ name: 'chat' });
+      else if (a === 'liked') go({ name: 'library', filter: 'liked' });
+      else if (a === 'playliked') setOwed('liked');
+      else if (a === 'shortcuts') setKeys(true);
     };
     addEventListener('groove:route', open);
     return () => removeEventListener('groove:route', open);
@@ -267,16 +330,20 @@ function Shell() {
             </main>
             {stack.length > 1 && !playerOpen && !['home', 'explore', 'hooks', 'library', 'more'].includes(route.name) && <IconBtn icon="chevronLeft" label="Back" size={52} iconSize={30} onClick={back} className="back-btn !fixed left-4 top-3 z-[61] max-[859px]:left-2 max-[859px]:top-[calc(4px+var(--sat))]" />}
             {!playerOpen && route.name !== 'home' && route.name !== 'hooks' && <span className="top-shade" aria-hidden />}
+            <Refresher page={mainRef} />
+            {!playerOpen && !['home', 'hooks', 'chat'].includes(route.name) && !(route.name === 'messages' && route.with) && <BarTitle page={mainRef} route={JSON.stringify(route)} />}
             <PageGuard name="account" onBreak={() => setAccountOpen(false)}>
               <AccountPanel />
             </PageGuard>
             <PageGuard name="notes" onBreak={() => {}}>
               <Notes />
+              <NewsBanner />
             </PageGuard>
             <PageGuard name="player" onBreak={() => setPlayerOpen(false)}>{playerOpen && hasTrack ? <Player /> : <Dock />}</PageGuard>
           </>
         )}
         <AskBar open={asking && !!e.vault?.account.token} onClose={() => setAsking(false)} />
+        <ShortcutsSheet open={keys} onClose={() => setKeys(false)} />
         <Toasts />
         <Offline />
         <AddToPlaylistDialog track={addTrack} onClose={() => setAddTrack(null)} />
@@ -290,6 +357,7 @@ function Shell() {
         {e.mandatoryUpdate && (
           <UpdateDialog
             info={e.mandatoryUpdate}
+            onClose={() => e.setMandatoryUpdate(null)}
             onRecheck={async () => {
               const info = await bridge().cloud.checkVersion();
               e.setMandatoryUpdate(info.updateRequired && info.mandatory ? info : null);

@@ -3,77 +3,82 @@
   "redirects": [
     {
       "source": "/downloads/Groove-v4.0.5-release.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-v4.1.0-release.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-v4.2.0-release.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-v4.3.0-release.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-v4.4.0-release.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-v4.5.0-release.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-v5.0.1-release.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-v5.0.2-release.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-Setup-v4.4.0.exe",
-      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.3.0/Groove-Setup-v6.3.0.exe",
+      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.4.1/Groove-Setup-v6.4.1.exe",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-Setup-v4.5.0.exe",
-      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.3.0/Groove-Setup-v6.3.0.exe",
+      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.4.1/Groove-Setup-v6.4.1.exe",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-Setup-v5.0.1.exe",
-      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.3.0/Groove-Setup-v6.3.0.exe",
+      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.4.1/Groove-Setup-v6.4.1.exe",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-Setup-v5.0.2.exe",
-      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.3.0/Groove-Setup-v6.3.0.exe",
+      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.4.1/Groove-Setup-v6.4.1.exe",
       "permanent": false
     },
     {
       "source": "/downloads/Groove-Setup-v6.3.0.exe",
-      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.3.0/Groove-Setup-v6.3.0.exe",
+      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.4.1/Groove-Setup-v6.4.1.exe",
       "permanent": false
     },
     {
       "source": "/downloads/latest.apk",
-      "destination": "/downloads/Groove-v6.3.0-release.apk",
+      "destination": "/downloads/Groove-v6.4.1-release.apk",
       "permanent": false
     },
     {
       "source": "/downloads/latest.exe",
-      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.3.0/Groove-Setup-v6.3.0.exe",
+      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.4.1/Groove-Setup-v6.4.1.exe",
       "permanent": false
     },
     {
@@ -84,6 +89,11 @@
     {
       "source": "/player/:path*",
       "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/downloads/Groove-Setup-v6.4.1.exe",
+      "destination": "https://github.com/kahan123/Groove-V2/releases/download/v6.4.1/Groove-Setup-v6.4.1.exe",
       "permanent": false
     }
   ],

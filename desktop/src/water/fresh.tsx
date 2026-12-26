@@ -1,13 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { HomeShelfItem } from '../../electron/types';
 import { findReleases, read, weeklyNotice, type Release } from '../engine/releases';
-import { useFollowedArtistsCache } from '../engine/social';
+import { useFollowedArtistsCache, type News } from '../engine/social';
 import { useEng } from '../engine/useEngine';
-import { splitTitle } from '../ui/kit';
+import { Avatar, splitTitle } from '../ui/kit';
 import { useNav } from '../ui/nav';
 import { Card } from './card';
 import { Btn, IconBtn } from './parts';
 import { Stream } from './rows';
+import { buzz } from './touch';
 import { bridge } from '../engine/useEngine';
 
 let looking: Promise<Release[]> | null = null;
@@ -44,11 +45,15 @@ export function NewMusic() {
   return list.length ? <Stream title="New from artists you follow" items={list.slice(0, 20).map(card)} /> : null;
 }
 
-/** Above the player: a word from the Groove team, or the song you left on your other device. One at a time. */
+/** The version you said "later" to: it isn't brought up again. */
+const LATER = 'groove.laterVersion';
+
+/** Above the player: a word from the Groove team, a new version, or the song you left on your other device. One at a time. */
 export function Notes() {
   const e = useEng();
   const nav = useNav();
   const [gone, setGone] = useState<Set<string>>(new Set());
+  const [later, setLater] = useState(() => Number(localStorage.getItem(LATER)) || 0);
   const v = e.vault;
   const word = (v?.activeMessages || []).find((m) => m.active !== false && !gone.has(m.id) && !(v?.dismissedMessageIds || []).includes(m.id));
   const c = e.carryOn;
@@ -76,6 +81,22 @@ export function Notes() {
         </Card>
       </aside>
     );
+  const up = e.newer;
+  if (up && up.latestVersionCode > later)
+    return (
+      <aside role="status" aria-label="A new version of Groove" className="notes fade-in fixed inset-x-0 z-[55] mx-auto w-[min(560px,calc(100vw-28px))]" style={{ bottom: 'calc(var(--dock) + 12px)' }}>
+        <Card level="58%" className="solid flex items-center gap-3 p-4">
+          <span className="min-w-0 flex-1">
+            <b className="block text-[16.5px] font-semibold">Groove {up.latestVersionName} is here</b>
+            <span className="clamp2 mt-0.5 text-[14.5px] leading-[1.4] ink2">{up.releaseNotes || 'Fixes and polish. Your library stays as it is.'}</span>
+          </span>
+          <Btn size="sm" onClick={() => e.setMandatoryUpdate(up)}>
+            Get it
+          </Btn>
+          <IconBtn icon="close" label="Later" size={36} iconSize={16} onClick={() => (localStorage.setItem(LATER, String(up.latestVersionCode)), setLater(up.latestVersionCode))} />
+        </Card>
+      </aside>
+    );
   if (c && !e.isPlaying && c.track.id !== e.currentTrack?.id) {
     const at = `${Math.floor(c.positionMs / 60000)}:${String(Math.floor(c.positionMs / 1000) % 60).padStart(2, '0')}`;
     return (
@@ -97,4 +118,59 @@ export function Notes() {
     );
   }
   return null;
+}
+
+/** Someone wrote while you were somewhere else in Groove. Tap to go there; flick it up, or wait, and it's gone. */
+export function NewsBanner() {
+  const [line, setLine] = useState<News[]>([]);
+  const [pull, setPull] = useState(0);
+  const from = useRef<number | null>(null);
+  const n = line[0];
+  useEffect(() => {
+    const on = (e: Event) => {
+      const list = (e as CustomEvent<News[]>).detail;
+      buzz();
+      // The newest of each chat, and never a long queue of them.
+      setLine((l) => [...l.filter((x) => !list.some((y) => y.route === x.route)), ...list].slice(-3));
+    };
+    addEventListener('groove:news', on);
+    return () => removeEventListener('groove:news', on);
+  }, []);
+  const next = () => (setPull(0), setLine((l) => l.slice(1)));
+  useEffect(() => {
+    if (!n) return;
+    const id = setTimeout(next, 5200);
+    return () => clearTimeout(id);
+  }, [n]);
+  if (!n) return null;
+  return (
+    <aside role="status" className="pointer-events-none fixed inset-x-0 z-[86] mx-auto w-[min(480px,calc(100vw-24px))]" style={{ top: 'calc(10px + var(--sat))' }}>
+      <Card
+        as="button"
+        key={n.id}
+        level="52%"
+        className="solid news-banner pointer-events-auto flex w-full touch-none items-center gap-3 p-3 text-left"
+        style={{ translate: `0 ${Math.min(0, pull)}px` }}
+        onPointerDown={(ev: React.PointerEvent) => (from.current = ev.clientY)}
+        onPointerMove={(ev: React.PointerEvent) => from.current !== null && setPull(ev.clientY - from.current)}
+        onPointerUp={() => {
+          from.current = null;
+          if (pull < -24) next();
+          else setPull(0);
+        }}
+        onPointerCancel={() => ((from.current = null), setPull(0))}
+        onClick={() => {
+          if (pull < -8) return;
+          dispatchEvent(new CustomEvent('groove:route', { detail: n.route }));
+          next();
+        }}
+      >
+        <Avatar name={n.name} argb={n.argb} size={44} />
+        <span className="min-w-0 flex-1">
+          <b className="block truncate1 text-[16px] font-semibold">{n.title}</b>
+          {n.text && <span className="block truncate1 text-[14.5px] ink2">{n.text}</span>}
+        </span>
+      </Card>
+    </aside>
+  );
 }

@@ -6,10 +6,10 @@ import { Card } from './card';
 import { TONES } from './pages';
 
 /*
- * First-run help. "What's new" once per version, "Welcome" for a new account, then one tour: it opens each
+ * First-run help. "What's new" once per version that has any, "Welcome" for a new account, then one tour: it opens each
  * page and lights up the thing it's talking about, so you're shown the app, not a picture of it.
  */
-export const ONBOARDING_VERSION = '6.3.0';
+export const ONBOARDING_VERSION = '6.4.1';
 const SEEN = 'groove.whatsNewSeen';
 const NEW_ACCOUNT = 'groove.welcomeAccount';
 /** Call right after an account is made: it gets the welcome and the tour. */
@@ -18,7 +18,7 @@ export function markNewAccount(userId: string | null | undefined) {
 }
 type Intro = 'whatsNew' | 'welcome';
 interface TourApi {
-  showWhatsNew: () => void;
+  showWhatsNew: (() => void) | null;
   startTour: () => void;
 }
 const Ctx = createContext<TourApi | null>(null);
@@ -26,7 +26,7 @@ export const useTour = () => useContext(Ctx);
 
 const STEPS: { route: Route; target: string | null; title: string; body: string }[] = [
   { route: { name: 'home' }, target: null, title: 'Songs stand on the water', body: 'Drag them along. Tap the one in front to play it. The water takes its colour from the cover.' },
-  { route: { name: 'home' }, target: 'player_bar', title: 'Step closer', body: 'Tap the song to stand in front of it. Swipe across for the next one, up for the words. Scroll the words and tap a line to go there.' },
+  { route: { name: 'home' }, target: 'player_bar', title: 'Step closer', body: 'Tap the song to stand in front of it, or swipe it aside for the next one. Up close, swipe up for the words and tap a line to go there.' },
   { route: { name: 'explore' }, target: 'search_field', title: 'Search', body: 'Songs, albums and artists, or a mood to browse. On a PC, Ctrl K takes whole sentences, like “play Kesariya and slow it down”.' },
   { route: { name: 'hooks' }, target: null, title: 'Hooks', body: 'The best part of song after song. Pull up and the next one washes in. Tap twice to like it, and it learns.' },
   { route: { name: 'library' }, target: null, title: 'Your library', body: 'Playlists, liked songs, and what’s saved on this device. The song that’s playing fills its card as it goes.' },
@@ -36,18 +36,8 @@ const STEPS: { route: Route; target: string | null; title: string; body: string 
   { route: { name: 'chat' }, target: 'ai_composer', title: 'Groove AI', body: 'Ask for a mood, a playlist, or what a song means. It knows what you’ve been playing.' },
   { route: { name: 'sound' }, target: null, title: 'Sound', body: 'Slow a song down, speed it up, or pull the glasses to change the bass, width and pitch.' },
 ];
-const NEW: [string, string][] = [
-  ['Songs start sooner', 'Groove gets the ones you’re likely to press ready, so they begin right away.'],
-  ['Already there', 'Home, albums, searches, chats and your year open at once, also without internet.'],
-  ['Your year, to share', 'Your top songs, artists and minutes as pictures you can send.'],
-  ['A Jam that works', 'Join with a QR code, add songs and vote. Everyone hears the same second.'],
-  ['Carry on where you left off', 'Open Groove on your other device and it offers the song you were in.'],
-  ['New from artists you follow', 'Fresh albums and singles have their own row on Home.'],
-  ['Words with the singer', 'Lyrics light up word by word, and you can sing along for points.'],
-  ['A proper library', 'Save albums, put playlists in folders, search everything, and pick many songs at once.'],
-  ['Bring more music in', 'Playlists from Apple Music and JioSaavn, or a CSV file.'],
-  ['Blend for groups', 'One playlist from everyone’s taste, new every week.'],
-];
+/** What this version says about itself. Empty: it says nothing, neither by itself nor in Settings. */
+const NEW: [string, string][] = [];
 const HELLO: [string, string][] = [
   ['Home', 'Songs picked from what you play and like'],
   ['Hooks', 'The best part of song after song'],
@@ -71,12 +61,12 @@ export function TourProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem(NEW_ACCOUNT);
         localStorage.setItem(SEEN, ONBOARDING_VERSION);
         setIntro('welcome');
-      } else if (localStorage.getItem(SEEN) !== ONBOARDING_VERSION) setIntro('whatsNew');
+      } else if (NEW.length && localStorage.getItem(SEEN) !== ONBOARDING_VERSION) setIntro('whatsNew');
     }, 1400);
     return () => clearTimeout(t);
   }, [id]);
   const seen = () => localStorage.setItem(SEEN, ONBOARDING_VERSION);
-  const api = useMemo<TourApi>(() => ({ showWhatsNew: () => (setStep(-1), setIntro('whatsNew')), startTour: () => (setIntro(null), setStep(0)) }), []);
+  const api = useMemo<TourApi>(() => ({ showWhatsNew: NEW.length ? () => (setStep(-1), setIntro('whatsNew')) : null, startTour: () => (setIntro(null), setStep(0)) }), []);
   return (
     <Ctx.Provider value={api}>
       {children}

@@ -1,6 +1,6 @@
 {
   "name": "groove-music-desktop",
-  "version": "6.3.0",
+  "version": "6.4.1",
   "description": "Groove Music Studio for Windows — Nocturnal Glazed Ceramic Hi-Res Player, 10-Band DSP & Cloud Vault",
   "main": "dist-electron/main.js",
   "author": "Groove Music Studio",

@@ -84,7 +84,7 @@ export function mergeHostQueue(roomQueue, hostTracks, known) {
 
 const active = (room, now) => (room.participants || []).filter((p) => now - Number(p.seenAt || p.joinedAt || 0) < AWAY_MS);
 
-function view(room, me, { now = Date.now(), qrev = -1, extra = {} } = {}) {
+export function view(room, me, { now = Date.now(), qrev = -1, extra = {} } = {}) {
   const queue = Array.isArray(room.queue) ? room.queue : [];
   const current = queue[room.currentIndex || 0] || null;
   const stateAt = Number(room.stateAt || room.updatedAt || now);
@@ -101,11 +101,12 @@ function view(room, me, { now = Date.now(), qrev = -1, extra = {} } = {}) {
     isPlaying: !!room.isPlaying,
     currentIndex: room.currentIndex || 0,
     currentKey: current?.key || null,
-    positionMs: Number(room.positionMs || 0),
-    stateAt,
+    // Whole milliseconds: at another speed the sum has a fraction, and apps up to 6.3.0 fall over that.
+    positionMs: Math.round(Number(room.positionMs || 0)),
+    stateAt: Math.round(stateAt),
     rate,
     serverNow: now,
-    effectivePositionMs: current?.durationMs ? Math.min(at, current.durationMs) : at,
+    effectivePositionMs: Math.round(current?.durationMs ? Math.min(at, current.durationMs) : at),
     queueRev: room.queueRev || 0,
     ...(qrev === (room.queueRev || 0)
       ? { queueSame: true }

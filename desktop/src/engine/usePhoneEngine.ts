@@ -36,6 +36,7 @@ export function usePhoneEngine(): Engine {
   const [forYou, setForYou] = useState<Suggestion[]>([]);
   const [accountsStatus, setAccountsStatus] = useState<ConnectedAccountsStatus | null>(null);
   const [mandatoryUpdate, setMandatoryUpdate] = useState<AppUpdateInfo | null>(null);
+  const [newer, setNewer] = useState<AppUpdateInfo | null>(null);
   const [pendingImport, setPendingImport] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Engine['toasts']>([]);
   const [playingFrom, setPlayingFrom] = useState(() => localStorage.getItem('groove.from') || 'Your queue');
@@ -69,7 +70,7 @@ export function usePhoneEngine(): Engine {
       hear('import', setPendingImport),
       hear('accounts', setAccountsStatus),
       hear('newAccount', (id) => localStorage.setItem('groove.welcomeAccount', id)),
-      hear('update', (u) => u && setMandatoryUpdate(u)),
+      hear('update', (u) => u && (u.mandatory ? setMandatoryUpdate : setNewer)(u)),
       hear('saving', (s) => setBulkDl((old) => (s ? { done: s.done, total: s.total, currentTitle: s.title || old?.currentTitle || 'your songs', finished: false } : null))),
     ];
     void ask('ready');
@@ -278,6 +279,7 @@ export function usePhoneEngine(): Engine {
     setAccountsStatus,
     maximized: false,
     mandatoryUpdate,
+    newer,
     setMandatoryUpdate,
     pendingImport,
     setPendingImport,
@@ -321,7 +323,7 @@ export function usePhoneEngine(): Engine {
     toggleShuffle: () => go('shuffle'),
     cycleRepeat: () => go('repeat'),
     playNext: (t: Track) => (go('playNext', t), notify('It’s up next')),
-    addToQueue: (t: Track) => go('addToQueue', t),
+    addToQueue: (t: Track, quiet = false) => (go('addToQueue', t), quiet || notify(jam && !isJamHost ? 'Added to the room' : 'Added to your queue')),
     removeFromQueue: (i: number) => go('takeOut', i),
     moveInQueue: (a: number, b: number) => go('move', a, b),
     jumpTo: (i: number) => go('jump', i),

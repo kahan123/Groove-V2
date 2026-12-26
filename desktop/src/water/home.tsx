@@ -4,10 +4,12 @@ import { soon } from '../engine/soon';
 import { bridge, useEng } from '../engine/useEngine';
 import { Empty, splitTitle, songCount } from '../ui/kit';
 import { useNav } from '../ui/nav';
-import { PlaylistThumb } from '../ui/tracks';
+import { PlaylistThumb, useSongMenu } from '../ui/tracks';
 import { Btn, PlayDrop, Segmented, Spinner } from './parts';
 import { Stream } from './rows';
 import { NewMusic } from './fresh';
+import { useRefresh } from './flow';
+import { buzz } from './touch';
 import { awake } from '../engine/clock';
 import { type Scene, stage, standing, useScene, Wet } from './world';
 
@@ -23,11 +25,17 @@ const hello = () => {
   return h >= 5 && h < 12 ? 'Morning' : h >= 12 && h < 17 ? 'Afternoon' : h >= 17 && h < 22 ? 'Evening' : 'Late night';
 };
 
+/** The mood you were in, for when you come back to Home. */
+let lastMood = 'you';
+
 export function HomePage() {
   const e = useEng();
   const nav = useNav();
   const v = e.vault!;
-  const [mood, setMood] = useState('you');
+  const [mood, setMoodNow] = useState(lastMood);
+  const setMood = (m: string) => setMoodNow((lastMood = m));
+  const songMenu = useSongMenu();
+  useRefresh(() => (setFound({}), e.loadHome()));
   const [found, setFound] = useState<Record<string, Track[]>>({});
   useEffect(() => {
     const m = MOODS.find((x) => x.id === mood);
@@ -80,6 +88,8 @@ export function HomePage() {
 
   const hero = useRef<HTMLDivElement>(null);
   const hand = useRef<{ x: number; y: number; t: number; v: number; p: number; way: '' | 'h' | 'v' } | null>(null);
+  const held = useRef(0);
+  useEffect(() => () => clearTimeout(held.current), []);
   const width = () => (hero.current ? hero.current.clientHeight * 0.44 : 400);
   useEffect(() => {
     const sc = hero.current!.closest('.scroll') as HTMLElement;
@@ -115,6 +125,15 @@ export function HomePage() {
         onPointerDown={(ev) => {
           if ((ev.target as HTMLElement).closest('button')) return;
           hand.current = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, v: 0, p: stage.mirror?.pos.x || 0, way: '' };
+          clearTimeout(held.current);
+          const at = { clientX: ev.clientX, clientY: ev.clientY };
+          if (ev.pointerType !== 'mouse' && song)
+            held.current = window.setTimeout(() => {
+              if (!hand.current || hand.current.way) return;
+              hand.current = null;
+              buzz(true);
+              songMenu(at, song);
+            }, 460);
         }}
         onPointerMove={(ev) => {
           const h = hand.current;
@@ -122,6 +141,7 @@ export function HomePage() {
           if (!h || !m) return;
           const dx = ev.clientX - h.x;
           if (!h.way && Math.hypot(dx, ev.clientY - h.y) > 8) {
+            clearTimeout(held.current);
             h.way = Math.abs(dx) > Math.abs(ev.clientY - h.y) ? 'h' : 'v';
             if (h.way === 'h') ev.currentTarget.setPointerCapture(ev.pointerId);
           }
@@ -137,6 +157,7 @@ export function HomePage() {
         onPointerUp={(ev) => {
           const h = hand.current;
           hand.current = null;
+          clearTimeout(held.current);
           if (!h) return;
           if (h.way === 'h') return go(Math.round((stage.mirror?.pos.x || 0) + h.v * 190));
           if (h.way) return;
@@ -146,7 +167,11 @@ export function HomePage() {
           if (off) go(at.current + off);
           else start();
         }}
-        onPointerCancel={() => (hand.current = null)}
+        onPointerCancel={() => (clearTimeout(held.current), (hand.current = null))}
+        onContextMenu={(ev) => {
+          ev.preventDefault();
+          if (song && (ev.nativeEvent as PointerEvent).pointerType !== 'touch') songMenu(ev, song);
+        }}
       >
         <header className="absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-x-8 gap-y-3 pt-1">
           <h1 className="hk m-0 text-[clamp(58px,9vw,132px)]">

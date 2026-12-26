@@ -202,5 +202,68 @@ main.page.at-hooks { mask: none; overflow: hidden; }
 
 /* While you type, the tabs and the song step out of the way of the keyboard. */
 :root.typing { --dock: 0px !important; }
-.typing footer { opacity: 0; pointer-events: none; }
+/* The words and the liquid shapes under them go together: the shapes are painted on a canvas of their own. */
+.typing .dock-water { visibility: hidden; }
 #dock-probe { position: fixed; left: 0; top: 0; width: 0; height: var(--dock); visibility: hidden; pointer-events: none; }
+
+/* A phone that can't draw the water: covers as pictures, over a still colour. */
+.plain-water { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: radial-gradient(120% 46% at 50% 58%, rgb(var(--wa) / .5), transparent 72%), linear-gradient(transparent 40%, rgb(var(--wa) / .16)), var(--ground); }
+.plain-water > div { position: absolute; left: 50%; top: var(--at, 41%); width: 0; height: 0; }
+.plain-water span { position: absolute; left: calc(var(--side) / -2); top: calc(var(--side) / -2); width: var(--side); height: var(--side); border-radius: 9%; overflow: hidden; box-shadow: 0 30px 60px -24px rgba(0, 0, 0, .7); -webkit-box-reflect: below 6px linear-gradient(transparent 68%, rgba(255, 255, 255, .22)); }
+.plain-water img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ------------------------------------------------------------------------------------- pulling things sideways */
+.pull { position: relative; }
+.pull-it { position: relative; touch-action: pan-y; }
+.pull-hint { position: absolute; top: 50%; display: grid; width: 42px; height: 42px; margin-top: -21px; place-items: center; border-radius: 50%; color: var(--ink); opacity: 0; transform: scale(calc(.5 + var(--pull, 0) * .5)); transition: background-color .16s, color .16s, scale .3s cubic-bezier(.2, 1.7, .4, 1); }
+.pull-hint.right { left: 10px; } .pull-hint.left { right: 10px; }
+.pull[data-way='right'] > .pull-hint.right, .pull[data-way='left'] > .pull-hint.left { opacity: var(--pull, 0); }
+.pull[data-on] > .pull-hint { background: var(--mocha); color: var(--on-mocha); scale: 1.12; }
+
+/* ------------------------------------------------------------------------------------- chats */
+.chat-top { position: sticky; top: 58px; z-index: 5; display: flex; align-items: center; gap: 8px; min-height: 60px; margin: 0 0 14px; padding: 8px 8px 8px 11px; border-radius: 18px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line), 0 14px 34px -14px rgba(0, 0, 0, .6); }
+@media (max-width: 859px) {
+  .chat-top { top: 0; min-height: calc(64px + var(--sat)); margin: calc((54px + var(--sat)) * -1) 0 8px; padding: calc(9px + var(--sat)) 0 13px 54px; border-radius: 0; background: none; box-shadow: none; }
+  .chat-top::before { content: ''; position: absolute; z-index: -1; inset: 0 -16px; background: linear-gradient(var(--ground) 58%, color-mix(in srgb, var(--ground) 78%, transparent) 82%, transparent); }
+}
+.composer textarea { scrollbar-width: none; }
+.to-end { position: absolute; right: 2px; bottom: calc(100% - 14px); display: flex; align-items: center; gap: 6px; height: 44px; min-width: 44px; justify-content: center; padding: 0 11px; border-radius: 22px; color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line), 0 12px 26px -10px rgba(0, 0, 0, .6); }
+.to-end b { font-size: 14.5px; }
+.day-mark { align-self: center; margin: 18px 0 10px; padding: 5px 12px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); background: var(--card); }
+.new-mark { display: flex; align-items: center; gap: 12px; margin: 14px 0 10px; font-size: 13.5px; font-weight: 600; color: rgb(var(--wa)); filter: brightness(1.35) saturate(1.1); }
+.new-mark::before, .new-mark::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .45; }
+:root[data-theme='light'] .new-mark { filter: brightness(.62) saturate(1.3); }
+.quote { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; margin-bottom: 6px; padding: 7px 10px; border-radius: 11px; text-align: left; font-size: 14.5px; line-height: 1.3; background: var(--soft); }
+.quote > span { min-width: 0; } .quote b { display: block; font-weight: 600; } .quote img { width: 34px; height: 34px; flex: none; border-radius: 7px; object-fit: cover; }
+.say-text .quote { margin: -2px -7px 7px; width: calc(100% + 14px); }
+.found { animation: found 1.5s ease-out; }
+@keyframes found { 0%, 45% { filter: brightness(1.5); transform: scale(1.02); } }
+.react-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 14px; font-size: 16px; line-height: 1; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line); }
+.react-chip[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px var(--ink); } .react-chip b { font-size: 13px; font-weight: 600; }
+.beside { display: flex; align-items: center; opacity: 0; transition: opacity .15s; }
+@media (hover: hover) { .group:hover > div > .beside, .beside:focus-within { opacity: 1; } }
+@media (hover: none) { .beside { display: none; } }
+.ai-acts { display: flex; flex-wrap: wrap; align-items: center; margin: 6px 0 0 -9px; }
+.ai-acts button { color: var(--ink-3); }
+.answer-hint { position: absolute; left: 2px; top: 50%; display: grid; width: 38px; height: 38px; margin-top: -19px; place-items: center; border-radius: 50%; opacity: 0; background: var(--soft); transition: background-color .16s, color .16s, scale .3s cubic-bezier(.2, 1.7, .4, 1); }
+.answer-hint[data-on] { background: var(--mocha); color: var(--on-mocha); scale: 1.12; }
+.news-banner { box-shadow: inset 0 0 0 1px var(--line), 0 22px 44px -18px rgba(0, 0, 0, .75); animation: newsIn .5s cubic-bezier(.16, 1.1, .3, 1) both; }
+@keyframes newsIn { from { opacity: 0; transform: translateY(-130%); } }
+
+/* ------------------------------------------------------------------------------------- the song at the bottom, pushed aside */
+.mini-songs { flex: 1; min-width: 0; overflow: hidden; margin-left: -20px; padding-left: 20px; touch-action: none; text-align: left; -webkit-mask: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 14px), transparent); mask: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 14px), transparent); }
+.mini-strip { position: relative; display: block; }
+.mini-song { display: flex; align-items: center; gap: 14px; padding-right: 12px; }
+.mini-song.before, .mini-song.after { position: absolute; inset: 0; }
+.mini-song.before { transform: translateX(-100%); } .mini-song.after { transform: translateX(100%); }
+
+/* ------------------------------------------------------------------------------------- pulling a page down; where you are */
+.refresher { position: fixed; left: 50%; top: calc(var(--sat) - 46px); z-index: 6; display: grid; width: 44px; height: 44px; place-items: center; border-radius: 50%; opacity: 0; pointer-events: none; color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line), 0 14px 30px -12px rgba(0, 0, 0, .65); transform: translate(-50%, 0) scale(.5); }
+.bar-title { position: fixed; left: 50%; top: calc(var(--sat) + 9px); z-index: 60; max-width: min(56vw, 460px); height: 40px; padding: 0 16px; border-radius: 20px; font-size: 16px; font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--ground) 72%, transparent); opacity: 0; pointer-events: none; transform: translate(-50%, -14px); transition: opacity .22s, transform .34s cubic-bezier(.2, 1.1, .3, 1); }
+.bar-title[data-on] { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.bar-title > span { display: block; line-height: 1.5; }
+.skip-note { position: absolute; top: 36%; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 9px 15px; border-radius: 22px; font-size: 16px; font-weight: 600; pointer-events: none; background: color-mix(in srgb, var(--ground) 62%, transparent); animation: skipNote .75s cubic-bezier(.2, .9, .3, 1) both; }
+.skip-note.back { left: 8%; } .skip-note.ahead { right: 8%; }
+@keyframes skipNote { 0% { opacity: 0; transform: scale(.8); } 22%, 62% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (max-width: 859px) { .dock.bed::before { background: linear-gradient(transparent, color-mix(in srgb, var(--ground) 90%, transparent) 40px, var(--ground) 58px); } }
+.phone .beside { display: none; }

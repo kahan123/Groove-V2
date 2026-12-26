@@ -7,7 +7,7 @@ import { bridge, useEng } from '../engine/useEngine';
 import { coverFor, lyricLinesFor, saveAiPlaylist } from '../ui/ai';
 import { CountUp } from '../ui/effects';
 import { Icon } from '../ui/icons';
-import { Art, Avatar, Confirm, cx, Empty, fmtTime, IconBtn, splitTitle, SwitchRow } from '../ui/kit';
+import { Art, Avatar, Confirm, cx, Empty, fmtTime, IconBtn, Modal, songCount, splitTitle, SwitchRow, useMenu } from '../ui/kit';
 import { useNav } from '../ui/nav';
 import { Card, Glass } from './card';
 import { Btn, Field, PlayDrop, Segmented, Slider, Spinner, Waterline } from './parts';
@@ -16,6 +16,8 @@ import { Row } from './rows';
 import { BlendPage } from './blend';
 import { JamPage } from './jam';
 import { MoodMix } from './mood';
+import { ChatTop, dayName, Dictate, ToEnd, useAtEnd, Writer } from './talk';
+import { justHeld, typeIn, useTouch } from './touch';
 
 // ------------------------------------------------------------------ sound
 const FLAT = new Array(10).fill(0);
@@ -234,43 +236,50 @@ export function TogetherPage({ tab = 'jam' }: { tab?: 'jam' | 'blend' }) {
 }
 
 // ------------------------------------------------------------------ groove ai
-const STARTERS = ['Something calm to study to tonight', 'Make me a gym playlist and save it', 'Songs like what I played this week', 'What does Kesariya mean?'];
+/** Things to ask, about now and about what's on. */
+function starters(t: Track | null): string[] {
+  const h = new Date().getHours();
+  const name = t && splitTitle(t.title)[0];
+  return [
+    h >= 5 && h < 11 ? 'Something bright to start the day' : h >= 11 && h < 17 ? 'Something steady to work to' : h >= 17 && h < 22 ? 'Songs for a long drive home' : 'Something calm for tonight',
+    'Make me a gym playlist and save it',
+    name ? `More songs like ${name}` : 'Songs like what I played this week',
+    `What does ${name || 'Kesariya'} mean?`,
+  ];
+}
+/** The conversation as it was a moment ago, so coming back to it doesn't start with an empty page. */
+let kept: { who: string; list: ChatMessage[] } | null = null;
+
 export function ChatPage() {
   const e = useEng();
   const nav = useNav();
+  const menu = useMenu();
   const quota = useAiQuota();
-  const [msgs, setMsgs] = useState<ChatMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const who = e.vault?.account.user?.id || '';
+  const [msgs, setMsgs] = useState<ChatMessage[]>(kept?.who === who ? kept.list : []);
+  const [loading, setLoading] = useState(!msgs.length);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const [live, setLive] = useState<{ shown: string; cards: 'songs' | 'playlist' | null } | null>(null);
   const [finding, setFinding] = useState<Set<string>>(() => new Set());
-  const end = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const aiOn = e.aiOn;
+  const empty = !loading && !msgs.length && !busy;
+  const { box, away, toEnd } = useAtEnd(!loading && !empty);
   useEffect(() => {
     if (!aiOn) return void setLoading(false);
     let on = true;
-    chat.history().then((m) => on && setMsgs(m)).catch((err) => on && e.notify(aiError(err))).finally(() => on && setLoading(false));
+    chat.history().then((m) => on && setMsgs((old) => [...m, ...old.filter((x) => x.pending)])).catch((err) => on && !msgs.length && e.notify(aiError(err))).finally(() => on && setLoading(false));
     return () => {
       on = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiOn]);
-  const first = useRef(true);
-  const chunk = live ? Math.floor(live.shown.length / 50) : -1;
   useEffect(() => {
-    if (loading) return;
-    end.current?.scrollIntoView({ block: 'end', behavior: first.current ? 'auto' : 'smooth' });
-    if (msgs.length) first.current = false;
-  }, [msgs.length, busy, loading, chunk, live?.cards]);
-  useLayoutEffect(() => {
-    const a = area.current;
-    if (!a) return;
-    a.style.height = 'auto';
-    a.style.height = `${Math.min(150, a.scrollHeight)}px`;
-  }, [text]);
+    if (msgs.length || !loading) kept = { who, list: msgs.filter((m) => !m.pending) };
+  }, [msgs, who, loading]);
 
   const patch = (id: string, fn: (m: ChatMessage) => ChatMessage) => setMsgs((l) => l.map((m) => (m.id === id ? fn(m) : m)));
   const slim = (l: Track[]) => l.map((t) => ({ id: t.id, title: t.title, artist: t.artist, album: t.album, artworkUrl: t.artworkUrl, durationMs: t.durationMs }));
@@ -294,6 +303,7 @@ export function ChatPage() {
     }
     if (tracks.length || saved) void chat.attach(m.id, tracks, saved).catch(() => {});
   };
+  const stop = useRef<(() => void) | null>(null);
   const send = async (message = text) => {
     const clean = message.trim();
     if (!clean || busy) return;
@@ -302,6 +312,7 @@ export function ChatPage() {
     setMsgs((l) => [...l, local]);
     setBusy(true);
     setLive({ shown: '', cards: null });
+    requestAnimationFrame(() => toEnd());
     let target = '';
     let shown = '';
     let alive = true;
@@ -312,18 +323,33 @@ export function ChatPage() {
       shown = target.slice(0, shown.length + Math.min(left, Math.max(2, Math.floor(left / 20))));
       setLive((s) => s && { ...s, shown });
     }, 16);
+    const done = () => {
+      alive = false;
+      stop.current = null;
+      clearInterval(pour);
+      setLive(null);
+      setBusy(false);
+    };
+    // Enough: what's there stays, and the rest isn't waited for.
+    stop.current = () => {
+      const said = shown.trim();
+      done();
+      setMsgs((l) => [...l.map((m) => (m.id === local.id ? { ...m, pending: false } : m)), ...(said ? [{ ...local, id: `${local.id}_a`, role: 'assistant' as const, text: said, pending: false }] : [])]);
+    };
     try {
       const r = await chat.stream(clean, {
         onText: (t) => (target += t),
-        onCards: (kind) => setLive((s) => s && { ...s, cards: kind }),
+        onCards: (kind) => alive && setLive((s) => s && { ...s, cards: kind }),
         onReset: () => {
           target = shown = '';
-          setLive({ shown: '', cards: null });
+          if (alive) setLive({ shown: '', cards: null });
         },
       });
+      if (!alive) return;
       if (!target) target = r.message.text;
       const until = Date.now() + 2500;
-      while (shown.length < target.length && Date.now() < until) await new Promise((res) => setTimeout(res, 16));
+      while (alive && shown.length < target.length && Date.now() < until) await new Promise((res) => setTimeout(res, 16));
+      if (!alive) return;
       setMsgs((l) => [...l.filter((m) => m.id !== local.id), r.userMessage, r.message]);
       if (r.message.songs.length || r.message.playlist?.songs.length) {
         const id = r.message.id;
@@ -331,28 +357,49 @@ export function ChatPage() {
         void settle(r.message).catch(() => {}).finally(() => setFinding((f) => new Set([...f].filter((x) => x !== id))));
       }
     } catch (err) {
+      if (!alive) return;
       setMsgs((l) => l.filter((m) => m.id !== local.id));
-      setText(clean);
+      setText((now) => now || clean);
       e.notify(aiError(err));
     } finally {
-      alive = false;
-      clearInterval(pour);
-      setLive(null);
-      setBusy(false);
+      if (alive) done();
     }
   };
-  if (!aiOn) return <Empty icon="sparkle" title="Groove AI is switched off" body="Turn it back on in Settings, under Playback." action="Open settings" onAction={() => nav.go({ name: 'settings' })} />;
+  if (!aiOn) return <Empty icon="sparkle" title="Groove AI is switched off" body="Turn it back on in Settings, under Groove AI." action="Open settings" onAction={() => nav.go({ name: 'settings' })} />;
   const last = [...msgs].reverse().find((m) => m.role === 'assistant');
-  const left = quota && !quota.unlimited ? `${quota.remaining ?? 0} of ${quota.limit} questions left today` : null;
-  const empty = !loading && !msgs.length && !busy;
+  const left = quota && !quota.unlimited ? `${quota.remaining ?? 0} of ${quota.limit} questions left today` : 'Knows your likes and what you’ve played';
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-268px)] max-w-[860px] flex-col">
+    <div ref={box} className="mx-auto flex min-h-[calc(100vh-216px)] max-w-[860px] flex-col max-[859px]:min-h-[calc(100svh-54px-var(--sat)-var(--dock)-40px)]">
+      <ChatTop
+        right={
+          <IconBtn
+            icon="more"
+            label="More for this chat"
+            size={46}
+            onClick={(ev) =>
+              menu((ev.currentTarget as HTMLElement).getBoundingClientRect(), [
+                { label: 'Draw a mood', icon: 'wave', onClick: () => setDrawing(true) },
+                { label: 'What Groove AI may use', icon: 'shield', onClick: () => nav.go({ name: 'settings' }) },
+                ...(msgs.length ? [{ label: 'Clear the chat', icon: 'trash' as const, danger: true, onClick: () => setClearing(true) }] : []),
+              ])
+            }
+          />
+        }
+      >
+        <span className="btn-soft grid h-[42px] w-[42px] flex-none place-items-center rounded-full">
+          <Icon name="sparkle" size={20} />
+        </span>
+        <span className="min-w-0">
+          <h1 className="m-0 truncate1 text-[18.5px] font-semibold leading-[1.2]">Groove AI</h1>
+          <span className="block truncate1 text-[14px] ink2">{left}</span>
+        </span>
+      </ChatTop>
       {empty ? (
-        <div className="flex flex-1 flex-col justify-center">
-          <h1 className="hk surface m-0 mb-5 text-[clamp(32px,4.6vw,48px)] !leading-[1.05]">What do you feel like hearing?</h1>
+        <div className="flex flex-1 flex-col justify-center pb-2">
+          <h2 className="hk surface m-0 mb-5 text-[clamp(32px,4.6vw,48px)] !leading-[1.05]">What do you feel like hearing?</h2>
           <div className="grid gap-3 min-[560px]:grid-cols-2">
-            {STARTERS.map((s, i) => (
-              <Card as="button" key={s} tone={TONES[(i * 3 + 1) % TONES.length]} level={`${36 + (i % 3) * 10}%`} className="surface min-h-[84px] p-4 text-left text-[16.5px] font-semibold" style={{ ['--i' as string]: i + 1 }} onClick={() => void send(s)}>
+            {starters(e.currentTrack).map((s, i) => (
+              <Card as="button" key={s} tone={TONES[(i * 3 + 1) % TONES.length]} level={`${36 + (i % 3) * 10}%`} className="surface min-h-[76px] p-4 text-left text-[16.5px] font-semibold" style={{ ['--i' as string]: i + 1 }} onClick={() => void send(s)}>
                 {s}
               </Card>
             ))}
@@ -360,65 +407,62 @@ export function ChatPage() {
           <MoodMix />
         </div>
       ) : (
-        <div className="flex-1">
+        <div className="flex flex-1 flex-col justify-end">
           {loading && (
             <div className="grid min-h-[40vh] place-items-center">
               <Spinner size={56} />
             </div>
           )}
-          {msgs.map((m) => (
-            <Said key={m.id} m={m} finding={finding.has(m.id)} />
+          {msgs.map((m, i) => (
+            <React.Fragment key={m.id}>
+              {(!i || dayName(msgs[i - 1].createdAt) !== dayName(m.createdAt)) && <span className="day-mark">{dayName(m.createdAt)}</span>}
+              <Said
+                m={m}
+                finding={finding.has(m.id)}
+                onAgain={
+                  busy
+                    ? undefined
+                    : m.role === 'user'
+                      ? () => void send(m.text)
+                      : m === last && msgs[i - 1]?.role === 'user'
+                        ? () => void send(msgs[i - 1].text)
+                        : undefined
+                }
+                onEdit={() => (setText(m.text), typeIn(area.current))}
+              />
+            </React.Fragment>
           ))}
           {live && (live.shown.trim() ? <p className="m-0 mt-4 whitespace-pre-line text-[17px] leading-[1.5]">{live.shown.trimStart()}<i className="wet" aria-hidden /></p> : <Card level="72%" className="listening mt-4 w-fit px-5 py-3.5 text-[16px] font-semibold" aria-live="polite">Listening</Card>)}
           {live?.cards && <Coming n={live.cards === 'playlist' ? 3 : 4} />}
         </div>
       )}
-      <div className="above-dock pt-8">
-        {last && !busy && last.followups.length > 0 && !text && (
-          <div className="mb-3 flex flex-wrap gap-2">
+      <div className="above-dock pt-6">
+        <ToEnd show={away} onClick={() => toEnd()} />
+        {last && !busy && last.followups.length > 0 && !text && !away && (
+          <div className="hscroll -mx-4 mb-2.5 flex gap-2 px-4">
             {last.followups.map((f, i) => (
-              <button key={f} className="surface btn-soft solid min-h-[36px] rounded-[11px] px-3.5 py-2 text-left text-[14.5px] font-medium" style={{ ['--i' as string]: i }} onClick={() => void send(f)}>
+              <button key={f} className="surface btn-soft solid min-h-[38px] max-w-[78vw] flex-none truncate1 rounded-[12px] px-3.5 text-left text-[14.5px] font-medium" style={{ ['--i' as string]: i }} onClick={() => void send(f)}>
                 {f}
               </button>
             ))}
           </div>
         )}
-        <div data-tour="ai_composer" className="composer flex items-end gap-2 py-1.5 pl-4 pr-1.5">
-          <textarea
-            ref={area}
-            value={text}
-            rows={1}
-            onChange={(ev) => setText(ev.target.value)}
-            onKeyDown={(ev) => {
-              if (ev.key === 'Enter' && !ev.shiftKey) {
-                ev.preventDefault();
-                void send();
-              }
-            }}
-            placeholder="Rainy evening, old Bollywood"
-            aria-label="Ask Groove AI"
-            className="min-h-[44px] flex-1 resize-none bg-transparent py-[11px] text-[16.5px] leading-[1.35] outline-none"
-          />
-          <Send onClick={() => void send()} off={!text.trim() || busy} />
-        </div>
-        <p className="m-0 mt-2 flex justify-between px-2 text-[13.5px] ink3">
-          <span className="flex items-center gap-2">
-            {left && quota?.limit ? (
-              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden style={{ transform: 'rotate(-90deg)' }}>
-                <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="2.6" opacity=".25" />
-                <circle cx="9" cy="9" r="7" fill="none" stroke="var(--ink)" strokeWidth="2.6" strokeLinecap="round" strokeDasharray={44} strokeDashoffset={44 * (1 - Math.max(0, Math.min(1, (quota.remaining ?? 0) / quota.limit)))} style={{ transition: 'stroke-dashoffset .6s' }} />
-              </svg>
-            ) : null}
-            {left || 'Knows your likes and what you’ve played'}
-          </span>
-          {msgs.length > 0 && (
-            <button className="underline underline-offset-4" onClick={() => setClearing(true)}>
-              Clear the chat
-            </button>
-          )}
-        </p>
+        <Writer
+          tour="ai_composer"
+          input={area}
+          value={text}
+          onChange={setText}
+          onSend={() => void send()}
+          off={busy}
+          placeholder="Ask for anything"
+          label="Ask Groove AI"
+          before={<IconBtn icon="wave" label="Draw a mood" size={44} onClick={() => setDrawing(true)} />}
+          after={busy ? <IconBtn icon="close" label="Stop" size={44} iconSize={18} className="btn-soft" onClick={() => stop.current?.()} /> : !text ? <Dictate onText={setText} /> : undefined}
+        />
       </div>
-      <div ref={end} style={{ scrollMarginBottom: 'calc(var(--dock) + 24px)' }} />
+      <Modal open={drawing} onClose={() => setDrawing(false)} title="Draw a mood" width={640}>
+        <MoodMix bare />
+      </Modal>
       <Confirm
         open={clearing}
         danger
@@ -455,19 +499,31 @@ function Coming({ n }: { n: number }) {
     </div>
   );
 }
-function Said({ m, finding }: { m: ChatMessage; finding: boolean }) {
+function Said({ m, finding, onAgain, onEdit }: { m: ChatMessage; finding: boolean; onAgain?: () => void; onEdit: () => void }) {
   const e = useEng();
   const nav = useNav();
+  const menu = useMenu();
   const tracks = useMemo(() => m.tracks.map(chatTrack), [m.tracks]);
+  const copy = () => void navigator.clipboard.writeText([m.text, ...tracks.map((t) => `${splitTitle(t.title)[0]}, ${t.artist}`)].join('\n')).then(() => e.notify('Copied')).catch(() => {});
+  const options = (at: { clientX: number; clientY: number }) =>
+    menu(at, [
+      { label: 'Copy', icon: 'copy', onClick: copy },
+      ...(m.role === 'user' ? [{ label: 'Change it and ask again', icon: 'edit' as const, onClick: onEdit }] : []),
+      ...(onAgain ? [{ label: 'Ask again', icon: 'refresh' as const, onClick: onAgain }] : []),
+    ]);
+  const ref = useTouch<HTMLDivElement>({ hold: options, still: true });
+  const held = (ev: React.MouseEvent) => (ev.preventDefault(), justHeld() || options(ev));
   if (m.role === 'user')
     return (
-      <p className="bubble-mine surface m-0 ml-auto mt-6 w-fit max-w-[82%] whitespace-pre-line px-4 py-2.5 text-[16.5px] leading-[1.4]" style={{ opacity: m.pending ? 0.75 : 1 }}>
-        {m.text}
-      </p>
+      <div ref={ref} onContextMenu={held} className="surface ml-auto mt-6 w-fit max-w-[82%]" style={{ opacity: m.pending ? 0.75 : 1 }}>
+        <p className="bubble-mine m-0 select-text whitespace-pre-line px-4 py-2.5 text-[16.5px] leading-[1.4]">{m.text}</p>
+      </div>
     );
   return (
     <div className="mt-4">
-      <p className="m-0 whitespace-pre-line text-[17px] leading-[1.5]">{m.text}</p>
+      <div ref={ref} onContextMenu={held}>
+        <p className="m-0 select-text whitespace-pre-line text-[17px] leading-[1.5]">{m.text}</p>
+      </div>
       {m.playlist && (
         <Card level="48%" from={tracks[0]?.artworkUrl} className="mt-4 flex flex-wrap items-center gap-3.5 p-4">
           {tracks.length > 0 && <PlayDrop playing={e.playingFrom === m.playlist.name && e.isPlaying} onClick={() => (e.playingFrom === m.playlist!.name ? void e.togglePlay() : e.playAll(tracks, false, m.playlist!.name))} size={64} label={`Play ${m.playlist.name}`} />}
@@ -491,6 +547,25 @@ function Said({ m, finding }: { m: ChatMessage; finding: boolean }) {
       ) : (
         finding && <Coming n={m.songs.length ? Math.min(4, Math.max(2, m.songs.length)) : 4} />
       )}
+      <div className="ai-acts">
+        {tracks.length > 1 && !m.playlist && (
+          <Btn kind="ghost" size="sm" icon="play" onClick={() => e.playAll(tracks, false, 'Groove AI')}>
+            Play all
+          </Btn>
+        )}
+        {tracks.length > 1 && (
+          <Btn kind="ghost" size="sm" icon="queue" onClick={() => (tracks.forEach((t) => e.addToQueue(t, true)), e.notify(`${songCount(tracks.length)} added to your queue`))}>
+            Queue them
+          </Btn>
+        )}
+        {tracks.length > 0 && !m.playlist?.savedPlaylistId && (
+          <Btn kind="ghost" size="sm" icon="add" onClick={() => nav.addToPlaylist(tracks)}>
+            Keep
+          </Btn>
+        )}
+        <IconBtn icon="copy" label="Copy this answer" size={38} iconSize={17} onClick={copy} />
+        {onAgain && <IconBtn icon="refresh" label="Ask again" size={38} iconSize={17} onClick={onAgain} />}
+      </div>
     </div>
   );
 }

@@ -30,7 +30,7 @@ export function cleanPublicTrack(raw) {
     artist: str(raw.artist || 'Unknown artist', 140),
     album: raw.album ? str(raw.album, 160) : null,
     artworkUrl: typeof raw.artworkUrl === 'string' && /^https?:\/\//i.test(raw.artworkUrl) ? raw.artworkUrl.slice(0, 500) : null,
-    durationMs: Math.max(0, Math.min(86_400_000, Number(raw.durationMs) || 0)),
+    durationMs: Math.round(Math.max(0, Math.min(86_400_000, Number(raw.durationMs) || 0))),
     sourceType: 'STREAM',
   };
 }

@@ -25,7 +25,6 @@ const DEFAULT_ANDROID_RELEASE = {
   directInstallerUrl: android(env.ANDROID_APK_URL) || RELEASE.android.url,
   sha256: android(env.ANDROID_APK_SHA256 || ' ') ? String(env.ANDROID_APK_SHA256 || '') : RELEASE.android.sha256,
   releaseNotes: android(env.RELEASE_NOTES) || RELEASE.notes,
-  mandatory: env.FORCE_UPDATE !== 'false',
   minSupportedVersionCode: Math.max(RELEASE.oldest, Number(env.MIN_SUPPORTED_VERSION_CODE || 0)),
 };
 
@@ -39,9 +38,11 @@ const DEFAULT_WINDOWS_RELEASE = {
   portableUrl: windows(env.WINDOWS_PORTABLE_URL) || RELEASE.windows.url,
   sha256: windows(env.WINDOWS_INSTALLER_SHA256 || ' ') ? String(env.WINDOWS_INSTALLER_SHA256 || '') : RELEASE.windows.sha256,
   releaseNotes: windows(env.WINDOWS_RELEASE_NOTES) || RELEASE.notes,
-  mandatory: env.FORCE_WINDOWS_UPDATE !== 'false',
   minSupportedVersionCode: Math.max(RELEASE.oldest, Number(env.MIN_WINDOWS_SUPPORTED_VERSION_CODE || 0)),
 };
+
+/** Whether a version must update follows from how old it is, or from an admin who said so for this release. */
+export const heardBy = (release, have, forced = false) => ({ ...release, mandatory: forced || have < release.minSupportedVersionCode });
 
 const ALLOWED_RELEASE_HOSTS = new Set([
   'groove-studio-app.vercel.app',
@@ -81,6 +82,7 @@ export default async function handler(req, res) {
   const platform = detectClientPlatform(req);
   const defaults = platform === 'windows' ? DEFAULT_WINDOWS_RELEASE : DEFAULT_ANDROID_RELEASE;
   const docId = platform === 'windows' ? 'windows_latest' : 'android_latest';
+  const have = Number(req.headers?.['x-groove-version-code'] || 0) || 0;
 
   if (req.method === 'GET') {
     try {
@@ -108,8 +110,9 @@ export default async function handler(req, res) {
         fetchActiveBroadcastMessages(db, { userId: authedUserId, actorId, platform }),
       ]);
       const storedCode = Number(stored?.latestVersionCode ?? 0);
-      const payload =
-        stored && Number.isFinite(storedCode) && storedCode >= defaults.latestVersionCode
+      const byHand = stored && Number.isFinite(storedCode) && storedCode >= defaults.latestVersionCode;
+      const release =
+        byHand
           ? {
               ...defaults,
               latestVersionCode: storedCode,
@@ -120,15 +123,13 @@ export default async function handler(req, res) {
               portableUrl: stored.portableUrl || defaults.portableUrl || null,
               sha256: stored.sha256 || defaults.sha256 || '',
               releaseNotes: String(stored.releaseNotes || ''),
-              mandatory: typeof stored.mandatory === 'boolean' ? stored.mandatory : defaults.mandatory,
               minSupportedVersionCode: Number.isFinite(Number(stored.minSupportedVersionCode))
                 ? Number(stored.minSupportedVersionCode)
                 : defaults.minSupportedVersionCode,
               updatedAt: stored.updatedAt || Date.now(),
-              messages: activeMessages,
-              activeMessages,
             }
-          : { ...defaults, updatedAt: Date.now(), messages: activeMessages, activeMessages };
+          : { ...defaults, updatedAt: Date.now() };
+      const payload = { ...heardBy(release, have, byHand && stored.mandatory === true), messages: activeMessages, activeMessages };
 
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
       res.setHeader('CDN-Cache-Control', 'no-store');
@@ -138,7 +139,7 @@ export default async function handler(req, res) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
       res.setHeader('CDN-Cache-Control', 'no-store');
       res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
-      return res.status(200).json({ ...defaults, updatedAt: Date.now(), messages: [], activeMessages: [] });
+      return res.status(200).json({ ...heardBy(defaults, have), updatedAt: Date.now(), messages: [], activeMessages: [] });
     }
   }
 
@@ -187,7 +188,7 @@ export default async function handler(req, res) {
       portableUrl: typeof body.portableUrl === 'string' && isTrustedReleaseUrl(body.portableUrl) ? body.portableUrl.trim() : null,
       sha256: typeof body.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(body.sha256.trim()) ? body.sha256.trim().toLowerCase() : '',
       releaseNotes: String(body.releaseNotes || '').slice(0, 500),
-      mandatory: typeof body.mandatory === 'boolean' ? body.mandatory : targetDefaults.mandatory,
+      mandatory: body.mandatory === true,
       minSupportedVersionCode: Number.isFinite(minSupported) && minSupported >= 0 ? minSupported : 0,
       updatedAt: Date.now(),
     };

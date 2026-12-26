@@ -37,7 +37,7 @@ export default function PrivacyPage() {
             <li><b>Social things.</b> Friends, requests, messages, song boxes, Blends, Jam rooms, and what you post in Community.</li>
             <li><b>Groove AI.</b> Your chat with it and what it answered.</li>
             <li><b>Your devices.</b> A random ID for each one, and an address for notifications if you allow them.</li>
-            <li><b>Crashes.</b> If something in the app breaks: what broke, on which page and in which version, for 30 days. Nothing about your music.</li>
+            <li><b>Crashes.</b> If something in the app breaks: what broke, on which page, in which version and on which phone model, for 30 days. Nothing about your music.</li>
           </ul>
           <p>In a private session, nothing you play or search for is saved or shown to anyone.</p>
 

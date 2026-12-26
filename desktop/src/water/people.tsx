@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { PublicJamRoom, PublicPlaylistSummary, Track } from '../../electron/types';
 import { jamRooms } from '../engine/jam';
 import { pauseSnippet, playSnippet, useSnippet } from '../engine/snippet';
 import { keepPicture, Sheet } from './picture';
 import { friendLink, Qr } from './qr';
 import { aiError, duoPicks, findSong, personality, resolveSongs, type Personality } from '../engine/ai';
-import { ago, agoText, asChatTrack, asTrack, cachedProfile, keptProfile, community, couldRetry, hoursText, isNetworkErr, lastLine, refreshBadges, social, socialError, syncNow, useBattlesCache, useBountiesCache, useChartsCache, useConversationsCache, useFeedCache, useFriendsCache, useNotificationsCache, useThreadCache, useTwinsCache, type Battle, type Bounty, type BountyAnswer, type Message, type Notice, type Person, type Profile, type Relation, type Suggestion, type Thread, type Anthem } from '../engine/social';
+import { ago, agoText, asChatTrack, asTrack, cachedProfile, keptProfile, community, couldRetry, hoursText, isNetworkErr, lastLine, refreshBadges, social, socialError, syncNow, useBattlesCache, useBountiesCache, useChartsCache, useConversationsCache, useFeedCache, useFriendsCache, useNotificationsCache, useThreadCache, useTwinsCache, type Battle, type Bounty, type BountyAnswer, type Message, type Notice, type Person, type Profile, type Relation, type Suggestion, type Thread, type Anthem, type Conversation, type Quote, noticeRoute } from '../engine/social';
 import { bridge, useEng } from '../engine/useEngine';
 import { Icon } from '../ui/icons';
 import { Art, Avatar, Confirm, cx, Empty, Modal, splitTitle, TextArea, useCompact, useMenu } from '../ui/kit';
@@ -16,6 +17,9 @@ import { Card, Glass, Water } from './card';
 import { Btn, Field, IconBtn, PlayDrop, Segmented, Spinner } from './parts';
 import { Send } from './rooms';
 import { Row } from './rows';
+import { ChatTop, clockOf, dayName, ToEnd, useAtEnd, Words, Writer } from './talk';
+import { buzz, justHeld, touch, typeIn, useTouch } from './touch';
+import { useRefresh } from './flow';
 
 const Loading = () => (
   <div className="grid min-h-[34vh] place-items-center">
@@ -57,7 +61,8 @@ export function FriendsPage({ tab }: { tab?: 'friends' | 'requests' | 'find' | '
   const [found, setFound] = useState<(Person & { relation: Relation; mutualFriends: number })[] | null>(null);
   const [maybe, setMaybe] = useState<Suggestion[]>([]);
   const [asked, setAsked] = useState<Set<string>>(new Set());
-  const load = () => social.friends().then(() => setError('')).catch((err) => setError(socialError(err)));
+  const load = (now = false) => social.friends(now).then(() => setError('')).catch((err) => setError(socialError(err)));
+  useRefresh(() => Promise.all([load(true), social.feed(true), social.suggestions(true).then(setMaybe), social.notifications(true)]));
   useEffect(() => {
     void load();
     void social.feed().catch(() => {});
@@ -88,14 +93,7 @@ export function FriendsPage({ tab }: { tab?: 'friends' | 'requests' | 'find' | '
     }
   };
   const open = (id: string) => nav.go({ name: 'profile', id });
-  const read = (n: Notice) => {
-    if (n.type === 'steal' && n.data?.publicId) return nav.go({ name: 'public', id: n.data.publicId });
-    if (n.type.startsWith('bounty')) return nav.go({ name: 'community', tab: 'bounties' });
-    if (n.type.startsWith('battle')) return nav.go({ name: 'community', tab: 'battles' });
-    if (n.type === 'blend_group' || n.type === 'blend_joined') return nav.go({ name: 'together', tab: 'blend' });
-    if ((n.type === 'blend_request' || n.type === 'blend_accepted') && n.fromUserId) return nav.go({ name: 'messages', with: n.fromUserId });
-    if (n.fromUserId) open(n.fromUserId);
-  };
+  const read = (n: Notice) => void dispatchEvent(new CustomEvent('groove:route', { detail: noticeRoute(n) }));
   const friends = [...(data?.friends || [])].sort((a, b) => Number(!!b.nowPlaying) - Number(!!a.nowPlaying) || Number(!!b.online) - Number(!!a.online));
   const [allNews, setAllNews] = useState(false);
   const [code, setCode] = useState(false);
@@ -107,12 +105,12 @@ export function FriendsPage({ tab }: { tab?: 'friends' | 'requests' | 'find' | '
     <div>
       <Title
         right={
-          <>
-            <Field value={q} onChange={setQ} placeholder="Find people by username" icon="search" className="w-[min(320px,86vw)]" autoFocus={tab === 'find'} />
+          <span className="flex items-center gap-2.5 max-[859px]:w-[calc(100vw-32px)]">
+            <Field value={q} onChange={setQ} placeholder="Find people by username" icon="search" className="min-w-0 flex-1 min-[860px]:w-[320px]" autoFocus={tab === 'find'} trailing={q ? <IconBtn icon="close" label="Clear" size={32} iconSize={14} onClick={() => setQ('')} /> : undefined} />
             <Btn kind="cream" icon="grid" onClick={() => setCode(true)}>
               My code
             </Btn>
-          </>
+          </span>
         }
       >
         Friends
@@ -237,7 +235,7 @@ export function FriendsPage({ tab }: { tab?: 'friends' | 'requests' | 'find' | '
                         icon="add"
                         label={`Add ${it.track.title} to what’s next`}
                         onClick={() => {
-                          e.addToQueue(asTrack(it.track));
+                          e.addToQueue(asTrack(it.track), true);
                           e.notify(`${splitTitle(it.track.title)[0]} is in your queue`);
                           void social.friendAction('snatch', it.friend.id, { track: it.track }).catch(() => {});
                         }}
@@ -331,6 +329,7 @@ export function Portrait({ userId, name }: { userId?: string; name?: string }) {
 }
 
 export function ProfilePage({ id }: { id: string }) {
+  const compact = useCompact();
   const e = useEng();
   const nav = useNav();
   const menu = useMenu();
@@ -450,7 +449,7 @@ export function ProfilePage({ id }: { id: string }) {
                     }
                   }}
                 >
-                  Blend with them
+                  {compact ? 'Blend' : 'Blend with them'}
                 </Btn>
               </>
             ) : p.relation === 'incoming' ? (
@@ -599,21 +598,40 @@ function AnthemCard({ anthem, who, onRemove }: { anthem: Anthem; who: string; on
 }
 
 // ------------------------------------------------------------------ messages
+/** What you started to write to someone, kept until you send it. */
+const draftKey = (id: string) => `groove.draft.${id}`;
+const draftOf = (id: string) => localStorage.getItem(draftKey(id)) || '';
+
 export function MessagesPage({ withId }: { withId?: string }) {
+  const e = useEng();
   const nav = useNav();
+  const menu = useMenu();
   const compact = useCompact(1000);
   const list = useConversationsCache();
   const [failed, setFailed] = useState(false);
-  const me = useEng().vault?.account.user?.id || '';
+  const [writing, setWriting] = useState(false);
+  const me = e.vault?.account.user?.id || '';
   const load = (now = false) => social.conversations(now).then(() => setFailed(false)).catch(() => setFailed(true));
+  useRefresh(withId ? null : () => load(true));
   useEffect(() => {
     void load();
     const id = setInterval(() => !document.hidden && void syncNow(true), 30_000);
     return () => clearInterval(id);
   }, []);
+  const more = (c: Conversation) => (at: { clientX: number; clientY: number }) =>
+    menu(
+      at,
+      [
+        { label: `See ${c.with.username}’s profile`, icon: 'user', onClick: () => nav.go({ name: 'profile', id: c.with.id }) },
+        ...(c.unread ? [{ label: 'Mark as read', icon: 'check' as const, onClick: () => void social.markRead(c.with.id).then(() => load(true)).catch((err) => e.notify(socialError(err))) }] : []),
+        { label: c.muted ? 'Turn notifications on' : 'Turn notifications off', icon: 'volume', onClick: () => void social.mute(c.with.id, !c.muted).then(() => e.notify(c.muted ? `You’ll hear from ${c.with.username} again` : `${c.with.username} is quiet now`)).catch((err) => e.notify(socialError(err))) },
+      ],
+      <WhoHead name={c.with.username} argb={c.with.avatarColorArgb} />
+    );
   const people = (
     <div>
-      <Title>{compact || !withId ? 'Messages' : <span className="text-[.7em]">Messages</span>}</Title>
+      <Title right={<IconBtn icon="edit" label="Write to someone" size={46} className="btn-soft" onClick={() => setWriting(true)} />}>{compact || !withId ? 'Messages' : <span className="text-[.7em]">Messages</span>}</Title>
+      <AlertsOff />
       {!list ? (
         failed ? (
           <Empty title="Your messages didn’t load" action="Try again" onAction={() => void load()} />
@@ -621,23 +639,15 @@ export function MessagesPage({ withId }: { withId?: string }) {
           <Loading />
         )
       ) : !list.length ? (
-        <Empty title="No one to talk to yet" body="Open a friend’s profile and send them a song." action="See your friends" onAction={() => nav.go({ name: 'friends' })} />
+        <Empty title="No one to talk to yet" body="Pick a friend and send them a song." action="Write to someone" onAction={() => setWriting(true)} />
       ) : (
-        <div className="rows">{[...list].sort((a, b) => Number(b.request === 'incoming') - Number(a.request === 'incoming')).map((c, i) => (
-          <button key={c.convId} aria-current={withId === c.with.id} onClick={() => nav.go({ name: 'messages', with: c.with.id })} className={cx('card tap row surface flex w-full items-center gap-3.5 px-3 py-2.5 text-left', withId === c.with.id && 'chosen')} style={{ ['--i' as string]: Math.min(i, 12) }}>
-            {c.unread > 0 && <Water level="58%" />}
-            <Avatar name={c.with.username} argb={c.with.avatarColorArgb} size={46} online={c.with.online} />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-3">
-                <b className={cx('min-w-0 flex-1 truncate1 text-[16.5px]', c.unread ? 'font-bold' : 'font-semibold')}>{c.with.username}</b>
-                <span className="text-[13.5px] ink3">{ago(c.lastAt)}</span>
-              </span>
-              <span className={cx('block truncate1 text-[14.5px]', c.unread ? 'font-semibold' : 'ink2')}>{c.request === 'incoming' ? 'Wants to send you a message' : c.request === 'outgoing' ? 'Waiting for their answer' : lastLine(c, me)}</span>
-            </span>
-            {c.unread > 0 && <span className="btn-main grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-[13px] font-bold tnum">{c.unread}</span>}
-          </button>
-        ))}</div>
+        <div className="rows">
+          {[...list].sort((a, b) => Number(b.request === 'incoming') - Number(a.request === 'incoming')).map((c, i) => (
+            <ChatRow key={c.convId} c={c} me={me} i={i} open={withId === c.with.id} onOpen={() => nav.go({ name: 'messages', with: c.with.id })} onMore={more(c)} />
+          ))}
+        </div>
       )}
+      <WriteTo open={writing} onClose={() => setWriting(false)} />
     </div>
   );
   if (!withId) return <div className="mx-auto max-w-[820px]">{people}</div>;
@@ -645,9 +655,109 @@ export function MessagesPage({ withId }: { withId?: string }) {
     <Chat key={withId} withId={withId} onActivity={() => load(true)} />
   ) : (
     <div className="grid grid-cols-[minmax(280px,340px)_minmax(0,1fr)] gap-8">
-      {people}
+      <div className="sticky top-[66px] max-h-[calc(100vh-190px)] self-start overflow-y-auto scroll pb-4">{people}</div>
       <Chat key={withId} withId={withId} onActivity={() => load(true)} />
     </div>
+  );
+}
+export function WhoHead({ name, argb, line }: { name: string; argb?: number; line?: string }) {
+  return (
+    <span className="flex items-center gap-3">
+      <Avatar name={name} argb={argb} size={42} />
+      <span className="min-w-0">
+        <b className="block truncate1 text-[17px] font-semibold">{name}</b>
+        {line && <span className="block truncate1 text-[14px] ink2">{line}</span>}
+      </span>
+    </span>
+  );
+}
+function ChatRow({ c, me, i, open, onOpen, onMore }: { c: Conversation; me: string; i: number; open: boolean; onOpen: () => void; onMore: (at: { clientX: number; clientY: number }) => void }) {
+  const ref = useTouch<HTMLButtonElement>({ hold: onMore, still: true });
+  const draft = !c.request && !open ? draftOf(c.with.id) : '';
+  return (
+    <button ref={ref} aria-current={open} onClick={onOpen} onContextMenu={(ev) => (ev.preventDefault(), justHeld() || onMore(ev))} className={cx('card tap row surface flex w-full items-center gap-3.5 px-3 py-2.5 text-left', open && 'chosen')} style={{ ['--i' as string]: Math.min(i, 12) }}>
+      {c.unread > 0 && <Water level="58%" />}
+      <Avatar name={c.with.username} argb={c.with.avatarColorArgb} size={46} online={c.with.online} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-3">
+          <b className={cx('min-w-0 flex-1 truncate1 text-[16.5px]', c.unread ? 'font-bold' : 'font-semibold')}>{c.with.username}</b>
+          <span className="text-[13.5px] ink3">{ago(c.lastAt)}</span>
+        </span>
+        <span className={cx('block truncate1 text-[14.5px]', c.unread ? 'font-semibold' : 'ink2')}>
+          {draft ? (
+            <>
+              <span style={{ color: 'var(--alert)' }}>Draft: </span>
+              {draft}
+            </>
+          ) : c.request === 'incoming' ? (
+            'Wants to send you a message'
+          ) : c.request === 'outgoing' ? (
+            'Waiting for their answer'
+          ) : (
+            lastLine(c, me)
+          )}
+        </span>
+      </span>
+      {c.muted && <Icon name="volume" size={16} className="ink3 opacity-60" />}
+      {c.unread > 0 && <span className="btn-main grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-[13px] font-bold tnum">{c.unread}</span>}
+    </button>
+  );
+}
+/** Your friends, to write to one of them. */
+function WriteTo({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const nav = useNav();
+  const f = useFriendsCache();
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    if (open) setQ(''), void social.friends().catch(() => {});
+  }, [open]);
+  const list = (f?.friends || []).filter((x) => x.username.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => Number(b.online) - Number(a.online) || a.username.localeCompare(b.username));
+  return (
+    <Modal open={open} onClose={onClose} title="Write to" width={480}>
+      {!f ? (
+        <Loading />
+      ) : !f.friends.length ? (
+        <Empty title="No friends here yet" body="Find someone by their name, or let them scan your code." action="Find friends" onAction={() => (onClose(), nav.go({ name: 'friends', tab: 'find' }))} />
+      ) : (
+        <>
+          {f.friends.length > 7 && <Field value={q} onChange={setQ} placeholder="Find a friend" icon="search" className="mb-3" />}
+          {list.map((x, i) => (
+            <button key={x.id} className="line surface flex h-[64px] w-full items-center gap-3.5 text-left" style={{ ['--i' as string]: Math.min(i, 10) }} onClick={() => (onClose(), nav.go({ name: 'messages', with: x.id }))}>
+              <Avatar name={x.username} argb={x.avatarColorArgb} size={44} online={x.online} />
+              <span className="min-w-0 flex-1">
+                <b className="block truncate1 text-[16.5px] font-semibold">{x.username}</b>
+                {x.nowPlaying?.isPlaying && <span className="block truncate1 text-[14px] ink2">Listening to {splitTitle(x.nowPlaying.title)[0]}</span>}
+              </span>
+            </button>
+          ))}
+          {!list.length && <p className="m-0 py-4 text-[15.5px] ink2">None of your friends is called that.</p>}
+        </>
+      )}
+    </Modal>
+  );
+}
+/** On a phone that keeps Groove quiet: you wouldn't hear when someone writes. */
+function AlertsOff() {
+  const w = bridge().window as { alerts?: () => Promise<boolean>; allowAlerts?: () => Promise<boolean> };
+  const [off, setOff] = useState(false);
+  const look = () => void w.alerts?.().then((on) => setOff(!on)).catch(() => {});
+  useEffect(() => {
+    look();
+    const back = () => !document.hidden && look();
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
+  if (!off || !w.allowAlerts) return null;
+  return (
+    <Card level="54%" className="surface mb-4 flex items-center gap-4 p-4">
+      <p className="m-0 min-w-0 flex-1 text-[15.5px] leading-[1.4]">
+        <b className="block font-semibold">Notifications are off</b>
+        <span className="ink2">You won’t hear when someone writes to you.</span>
+      </p>
+      <Btn size="sm" onClick={() => void w.allowAlerts!().then((on) => setOff(!on)).catch(() => {})}>
+        Turn on
+      </Btn>
+    </Card>
   );
 }
 
@@ -656,16 +766,27 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
   const nav = useNav();
   const menu = useMenu();
   const me = e.vault?.account.user?.id || '';
+  const friendsNow = useFriendsCache();
   const cached = useThreadCache(withId);
   const [t, setT] = useState<Thread | null>(cached);
   const [error, setError] = useState('');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => draftOf(withId));
+  const [answering, setAnswering] = useState<Message | null>(null);
+  const writer = useRef<HTMLTextAreaElement>(null);
   const [picking, setPicking] = useState(false);
   const [box, setBox] = useState(false);
+  /** Older than the ones the chat opens with, fetched as you scroll up. */
+  const [older, setOlder] = useState<{ list: Message[]; more: boolean | null; busy: boolean }>({ list: [], more: null, busy: false });
+  /** How many you hadn't read when you came in: a line stands above the first of them. */
+  const unread = useRef(useConversationsCache()?.find((c) => c.with.id === withId)?.unread || 0);
+  useEffect(() => {
+    // A draft is kept a moment after you stop typing, and gone once it's sent.
+    const id = setTimeout(() => (text.trim() ? localStorage.setItem(draftKey(withId), text) : localStorage.removeItem(draftKey(withId))), 250);
+    return () => clearTimeout(id);
+  }, [text, withId]);
   const [report, setReport] = useState(false);
   const [block, setBlock] = useState(false);
   const [thinking, setThinking] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   /** What the server says, plus anything of yours still on its way. */
   const merge = (r: Thread) =>
@@ -701,23 +822,76 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
     const here = () => dispatchEvent(new CustomEvent('groove:chat', { detail: document.hidden ? '' : withId }));
     here();
     document.addEventListener('visibilitychange', here);
+    // Something just came in: look now instead of at the next turn.
+    const news = () => void load();
+    addEventListener('groove:arrived', news);
     return () => {
       document.removeEventListener('visibilitychange', here);
+      removeEventListener('groove:arrived', news);
       dispatchEvent(new CustomEvent('groove:chat', { detail: '' }));
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [withId]);
   const latest = useRef(Date.now());
   useEffect(() => {
     latest.current = Math.max(t?.messages[t.messages.length - 1]?.createdAt || 0, text ? Date.now() : 0);
   }, [t?.messages.length, text]);
-  const count = t?.messages.length || 0;
-  const was = useRef(0);
+  const { box: page, away, toEnd, scroller } = useAtEnd(!!t);
+  const newest = t?.messages[t.messages.length - 1];
+  /** How many came in while you were reading further up. */
+  const [missed, setMissed] = useState(0);
+  const seenLast = useRef(newest?.id);
   useEffect(() => {
-    if (!count) return;
-    end.current?.scrollIntoView({ block: 'end', behavior: was.current ? 'smooth' : 'auto' });
-    was.current = count;
+    if (!newest || newest.id === seenLast.current) return;
+    seenLast.current = newest.id;
+    if (newest.from === me) toEnd();
+    else if (away) setMissed((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count, thinking]);
+  }, [newest?.id]);
+  useEffect(() => {
+    if (!away) setMissed(0);
+  }, [away]);
+  const all = useMemo(() => {
+    const ids = new Set(t?.messages.map((m) => m.id));
+    return [...older.list.filter((m) => !ids.has(m.id)), ...(t?.messages || [])];
+  }, [older.list, t?.messages]);
+  const earlier = async () => {
+    const first = all[0];
+    if (!first || older.busy || !(older.more ?? t?.hasMore)) return;
+    setOlder((o) => ({ ...o, busy: true }));
+    try {
+      const r = await social.thread(withId, first.createdAt);
+      const sc = scroller();
+      const from = sc ? sc.scrollHeight - sc.scrollTop : 0;
+      flushSync(() => setOlder((o) => ({ list: [...r.messages, ...o.list], more: r.hasMore && r.messages.length > 0, busy: false })));
+      // What you were reading stays under your finger.
+      if (sc) sc.scrollTop = sc.scrollHeight - from;
+    } catch {
+      setOlder((o) => ({ ...o, busy: false }));
+    }
+  };
+  const run = useRef(earlier);
+  run.current = earlier;
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!top.current) return;
+    const io = new IntersectionObserver((x) => x[0].isIntersecting && void run.current(), { rootMargin: '500px 0px 0px' });
+    // Not in the first moment, while the chat is still finding its newest line.
+    const id = setTimeout(() => top.current && io.observe(top.current), 700);
+    return () => (clearTimeout(id), io.disconnect());
+  }, [!!t, all.length]);
+  const jump = (id: string) => {
+    const el = document.getElementById(`m-${id}`);
+    if (!el) return e.notify('That message is further back');
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('found');
+    void el.offsetWidth;
+    el.classList.add('found');
+  };
+  const answer = (m: Message) => {
+    setAnswering(m);
+    typeIn(writer.current);
+  };
   /** `again` is the message being retried: it keeps its id, so it can never arrive twice. */
   const pend = (m: Partial<Message> & { kind: Message['kind'] }, again?: string | null): string => {
     const cid = again || `local_${++seq.current}_${Date.now()}`;
@@ -744,14 +918,17 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
       return false;
     }
   };
-  const say = (s: string, was?: string | null) => {
-    const cid = pend({ kind: 'text', text: s }, was);
-    return push(cid, social.send(withId, { kind: 'text', text: s }, cid), () => setText((now) => now || s));
+  const quote = (m: Message | null): Quote | null => m && { id: m.id, from: m.from, kind: m.kind, preview: previewOf(m), artworkUrl: m.track?.artworkUrl || null };
+  const say = (s: string, was?: string | null, reply = quote(answering)) => {
+    setAnswering(null);
+    const cid = pend({ kind: 'text', text: s, reply }, was);
+    return push(cid, social.send(withId, { kind: 'text', text: s, ...(reply ? { replyTo: reply.id } : {}) }, cid), () => setText((now) => now || s));
   };
-  const sendSong = (track: Track, note: string, was?: string | null) => {
+  const sendSong = (track: Track, note: string, was?: string | null, reply = quote(answering)) => {
     setPicking(false);
-    const cid = pend({ kind: 'song', note: note.trim(), track: asChatTrack(track) }, was);
-    void push(cid, social.sendSong(withId, track, note, cid));
+    setAnswering(null);
+    const cid = pend({ kind: 'song', note: note.trim(), track: asChatTrack(track), reply }, was);
+    void push(cid, social.sendSong(withId, track, note, cid, reply?.id));
   };
   const ask = async (prompt: string) => {
     setThinking(true);
@@ -790,8 +967,8 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
   };
   const again = (m: Message) => {
     setT((o) => o && { ...o, messages: o.messages.filter((x) => x.clientId !== m.clientId) });
-    if (m.kind === 'text') void say(m.text, m.clientId);
-    else if (m.kind === 'song' && m.track) sendSong(asTrack(m.track), m.note, m.clientId);
+    if (m.kind === 'text') void say(m.text, m.clientId, m.reply || null);
+    else if (m.kind === 'song' && m.track) sendSong(asTrack(m.track), m.note, m.clientId, m.reply || null);
     else if (m.kind === 'jam_invite' && m.jam) {
       const cid = pend({ kind: 'jam_invite', jam: m.jam }, m.clientId);
       void push(cid, social.sendJamInvite(withId, m.jam.roomCode, m.jam.title, cid));
@@ -803,43 +980,66 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
   const friends = t.with.relation === 'friends';
   const blocked = t.with.relation === 'blocked' || t.with.relation === 'blocked_by';
   const can = !blocked;
+  const live = friendsNow?.friends.find((x) => x.id === withId)?.nowPlaying;
+  const line = live?.isPlaying ? `Listening to ${splitTitle(live.title)[0]}` : t.with.online ? 'Online' : friends ? '' : 'Not friends yet';
+  // The first one you hadn't read.
+  const theirs = all.filter((m) => m.from !== me);
+  const firstNew = unread.current > 0 ? theirs[theirs.length - unread.current]?.id : undefined;
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-268px)] w-full max-w-[860px] flex-col">
-      <header className="mb-4 flex items-center gap-4 max-[999px]:pl-10">
-        <button className="press flex min-w-0 flex-1 items-center gap-4 text-left" onClick={() => nav.go({ name: 'profile', id: withId })}>
-          <Avatar name={who} argb={t.with.avatarColorArgb} size={44} online={t.with.online} />
-          <b className="truncate1 text-[20px] font-semibold">{who}</b>
+    <div ref={page} className="mx-auto flex min-h-[calc(100vh-216px)] w-full max-w-[860px] flex-col max-[859px]:min-h-[calc(100svh-54px-var(--sat)-var(--dock)-40px)]">
+      <ChatTop
+        right={
+          <IconBtn
+            icon="more"
+            label="More for this chat"
+            size={46}
+            onClick={(ev) =>
+              menu((ev.currentTarget as HTMLElement).getBoundingClientRect(), [
+                { label: `See ${who}’s profile`, icon: 'user', onClick: () => nav.go({ name: 'profile', id: withId }) },
+                ...(friends
+                  ? [
+                      { label: 'Listen together', icon: 'users' as const, onClick: () => void jam() },
+                      { label: 'Ask to blend', icon: 'sparkle' as const, onClick: () => askBlend() },
+                    ]
+                  : []),
+                ...(t.songBox?.length ? [{ label: `Every song you’ve shared (${t.songBox.length})`, icon: 'music' as const, onClick: () => setBox(true) }] : []),
+                { label: t.muted ? 'Turn notifications on' : 'Turn notifications off', icon: 'volume', onClick: async () => (await social.mute(withId, !t.muted).catch(() => {}), void load()) },
+                { label: 'Report', icon: 'shield', onClick: () => setReport(true) },
+                { label: 'Block', icon: 'lock', danger: true, onClick: () => setBlock(true) },
+              ])
+            }
+          />
+        }
+      >
+        <button className="press flex min-w-0 items-center gap-3 text-left" onClick={() => nav.go({ name: 'profile', id: withId })}>
+          <Avatar name={who} argb={t.with.avatarColorArgb} size={42} online={t.with.online} />
+          <span className="min-w-0">
+            <b className="block truncate1 text-[18.5px] font-semibold leading-[1.2]">{who}</b>
+            {line && <span className="block truncate1 text-[14px] ink2">{line}</span>}
+          </span>
         </button>
-        <IconBtn
-          icon="more"
-          label="More for this chat"
-          size={48}
-          onClick={(ev) =>
-            menu((ev.currentTarget as HTMLElement).getBoundingClientRect(), [
-              ...(friends
-                ? [
-                    { label: 'Listen together', icon: 'users' as const, onClick: () => void jam() },
-                    { label: 'Ask to blend', icon: 'sparkle' as const, onClick: () => askBlend() },
-                  ]
-                : []),
-              ...(t.songBox?.length ? [{ label: `Every song you’ve shared (${t.songBox.length})`, icon: 'music' as const, onClick: () => setBox(true) }] : []),
-              { label: t.muted ? 'Turn notifications on' : 'Turn notifications off', icon: 'volume', onClick: async () => (await social.mute(withId, !t.muted).catch(() => {}), void load()) },
-              { label: 'Report', icon: 'shield', onClick: () => setReport(true) },
-              { label: 'Block', icon: 'lock', danger: true, onClick: () => setBlock(true) },
-            ])
-          }
-        />
-      </header>
+      </ChatTop>
+      <div ref={top} />
+      {older.busy && <span className="grid place-items-center py-3"><Spinner size={22} /></span>}
       <div className="flex flex-1 flex-col justify-end gap-1.5">
-        {!t.messages.length && <p className="m-0 mb-6 text-center text-[16.5px] ink2">Say hi, or send {who} a song.</p>}
-        {t.messages.map((m, i) => (
-          <Said key={m.id} m={m} mine={m.from === me} joined={t.messages[i + 1]?.from === m.from && t.messages[i + 1].createdAt - m.createdAt < 240_000} onChanged={() => void load()} onRetry={() => again(m)} />
-        ))}
+        {!all.length && <p className="m-0 mb-6 text-center text-[16.5px] ink2">Say hi, or send {who} a song.</p>}
+        {all.map((m, i) => {
+          const day = dayName(m.createdAt);
+          const next = all[i + 1];
+          return (
+            <React.Fragment key={m.clientId || m.id}>
+              {(!i || dayName(all[i - 1].createdAt) !== day) && <span className="day-mark">{day}</span>}
+              {m.id === firstNew && <span className="new-mark">New</span>}
+              <Said m={m} me={me} who={who} mine={m.from === me} joined={next?.from === m.from && next.createdAt - m.createdAt < 240_000 && next.id !== firstNew} can={can && t.request !== 'incoming'} onAnswer={() => answer(m)} onJump={jump} onChanged={() => void load()} onRetry={() => again(m)} withId={withId} />
+            </React.Fragment>
+          );
+        })}
         {thinking && <p className="surface m-0 mt-2 text-[15.5px] ink2">Groove AI is picking songs for you both</p>}
       </div>
       <div className="above-dock pt-6">
+        <ToEnd show={away} count={missed} onClick={() => toEnd()} />
         {t.request === 'incoming' && (
-          <Card level="56%" className="mb-3 flex flex-wrap items-center gap-3 p-4">
+          <Card level="56%" className="solid mb-3 flex flex-wrap items-center gap-3 p-4">
             <p className="m-0 min-w-0 flex-1 basis-[220px] text-[15.5px] leading-[1.4]">
               <b className="font-semibold">You and {who} aren’t friends yet.</b> They won’t know you’ve read this until you answer.
             </p>
@@ -853,17 +1053,32 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
         )}
         {!friends && can && (t.request === 'outgoing' || (!t.request && !t.messages.length)) && <p className="m-0 mb-2.5 text-center text-[14.5px] ink2">{t.messages.length ? `${who} can answer when they accept your message.` : `You aren’t friends yet, so this waits under ${who}’s requests. You can send words or a song.`}</p>}
         {can ? (
-          <div className="composer flex items-center gap-0.5 p-1.5">
-            <IconBtn icon="music" label="Send a song" size={44} onClick={() => setPicking(true)} />
-            {e.aiOn && friends && <IconBtn icon="sparkle" label="Ask Groove AI for songs you’d both like" size={44} disabled={thinking} onClick={() => void ask(text.trim())} />}
-            <input value={text} onChange={(ev) => setText(ev.target.value)} onKeyDown={(ev) => ev.key === 'Enter' && send()} placeholder={`Message ${who}`} aria-label={`Message ${who}`} className="h-[44px] min-w-0 flex-1 bg-transparent px-2 text-[16.5px] outline-none" />
-            <Send onClick={send} off={!text.trim()} />
-          </div>
+          <Writer
+            input={writer}
+            value={text}
+            onChange={setText}
+            onSend={send}
+            placeholder={`Message ${who}`}
+            label={`Message ${who}`}
+            before={
+              <>
+                <IconBtn icon="music" label="Send a song" size={44} onClick={() => setPicking(true)} />
+                {e.aiOn && friends && <IconBtn icon="sparkle" label="Ask Groove AI for songs you’d both like" size={44} disabled={thinking} onClick={() => void ask(text.trim())} />}
+              </>
+            }
+            top={
+              answering && (
+                <div className="fade-in flex items-center gap-1 pl-3 pr-1.5 pt-2">
+                  <Quoted q={quote(answering)!} me={me} who={who} onClick={() => jump(answering.id)} title={`Answering ${answering.from === me ? 'yourself' : who}`} />
+                  <IconBtn icon="close" label="Don’t answer this message" size={38} iconSize={16} onClick={() => setAnswering(null)} />
+                </div>
+              )
+            }
+          />
         ) : (
           <p className="text-center text-[15px] ink2">You can’t message each other.</p>
         )}
       </div>
-      <div ref={end} style={{ scrollMarginBottom: 'calc(var(--dock) + 24px)' }} />
       <Modal open={box} onClose={() => setBox(false)} title={`You and ${who}`} width={620}>
         <div className="rows">
         {(t.songBox || []).flatMap(tracksOf).map((x, i, all) => (
@@ -879,15 +1094,76 @@ function Chat({ withId, onActivity }: { withId: string; onActivity: () => void }
 }
 const tracksOf = (m: Message): Track[] => (m.track ? [asTrack(m.track)] : (m.playlist?.tracks || m.groove?.tracks || m.blend?.tracks || []).map(asTrack));
 
+const previewOf = (m: Message): string => {
+  const t = m.track?.title ? splitTitle(m.track.title)[0] : '';
+  return m.kind === 'song' ? `${t}, ${m.track?.artist || ''}` : m.kind === 'clip' ? `A part of ${t}` : m.kind === 'playlist' ? m.playlist?.name || 'A playlist' : m.kind === 'jam_invite' ? 'An invitation to a Jam' : m.kind === 'groove_pick' ? 'Songs from Groove AI' : m.kind === 'blend_request' || m.kind === 'blend_ready' ? 'A Blend' : m.text.slice(0, 140);
+};
+/** The message being answered, in small. */
+function Quoted({ q, me, who, onClick, title }: { q: Quote; me: string; who: string; onClick?: () => void; title?: string }) {
+  return (
+    <button type="button" className="quote" onClick={(ev) => (ev.stopPropagation(), onClick?.())}>
+      {q.artworkUrl && <img src={q.artworkUrl} alt="" />}
+      <span>
+        <b>{title || (q.from === me ? 'You' : who)}</b>
+        <span className="truncate1 block ink2">{q.preview.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '').replace(' — ', ', ')}</span>
+      </span>
+    </button>
+  );
+}
+
 const REACT = ['❤️', '🔥', '😂', '😮', '😢', '👍'];
-function Said({ m, mine, joined, onChanged, onRetry }: { m: Message; mine: boolean; joined: boolean; onChanged: () => void; onRetry: () => void }) {
+function Said({ m, me, who, mine, joined, can, withId, onAnswer, onJump, onChanged, onRetry }: { m: Message; me: string; who: string; mine: boolean; joined: boolean; can: boolean; withId: string; onAnswer: () => void; onJump: (id: string) => void; onChanged: () => void; onRetry: () => void }) {
   const e = useEng();
   const nav = useNav();
+  const menu = useMenu();
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
   const [report, setReport] = useState(false);
-  const hold = useRef(0);
-  const marks = Object.values(m.reactions || {});
+  const [sure, setSure] = useState(false);
+  const settled = !m.pending && !m.failed && !m.deletedAt;
+  const marks = useMemo(() => {
+    const by = new Map<string, number>();
+    for (const r of Object.values(m.reactions || {})) by.set(r, (by.get(r) || 0) + 1);
+    return [...by];
+  }, [m.reactions]);
+  const own = m.reactions?.[me];
+  const react = (r: string) => {
+    buzz();
+    void social.react(m.id, own === r ? '' : r).then(onChanged).catch((err) => e.notify(socialError(err)));
+  };
+  const options = (at: { clientX: number; clientY: number } | DOMRect) => {
+    if (!settled) return;
+    menu(
+      at,
+      [
+        ...(can ? [{ label: 'Answer', icon: 'chat' as const, onClick: onAnswer }] : []),
+        ...(m.kind === 'text' ? [{ label: 'Copy', icon: 'copy' as const, onClick: () => void navigator.clipboard.writeText(m.text).then(() => e.notify('Copied')).catch(() => {}) }] : []),
+        ...(m.kind === 'song' && m.track ? [{ label: 'Play next', icon: 'next' as const, onClick: () => e.playNext(asTrack(m.track!)) }, { label: 'Add to a playlist', icon: 'add' as const, onClick: () => nav.addToPlaylist(asTrack(m.track!)) }] : []),
+        ...(mine ? [{ label: 'Delete for both of you', icon: 'trash' as const, danger: true, onClick: () => setSure(true) }] : [{ label: 'Report', icon: 'shield' as const, onClick: () => setReport(true) }]),
+      ],
+      can
+        ? (close) => (
+            <span className="-ml-1.5 flex">
+              {REACT.map((r) => (
+                <button key={r} type="button" aria-label={`React ${r}`} aria-pressed={own === r} className={cx('press grid h-11 w-11 place-items-center rounded-full text-[25px]', own === r && 'btn-soft')} onClick={() => (close(), react(r))}>
+                  {r}
+                </button>
+              ))}
+            </span>
+          )
+        : undefined
+    );
+  };
+  const hint = useRef<HTMLSpanElement>(null);
+  const ref = useTouch<HTMLDivElement>({
+    hold: options,
+    right: can && settled ? onAnswer : null,
+    onPull: (x, armed, letGo) => {
+      const h = hint.current;
+      if (!h) return;
+      h.style.opacity = letGo ? '0' : String(Math.min(1, x / 56));
+      h.toggleAttribute('data-on', armed);
+    },
+  });
   const run = async (f: () => Promise<unknown>, bad?: string) => {
     setBusy(true);
     await f().catch((err) => e.notify(bad || socialError(err)));
@@ -909,10 +1185,15 @@ function Said({ m, mine, joined, onChanged, onRetry }: { m: Message; mine: boole
       </div>
     </Card>
   );
-  if (m.kind === 'text')
+  const link = (url: string) => (/groove:\/\/|[?&](jam|friend)=|\/share\//i.test(url) ? e.setPendingImport(url) : void bridge().window.openExternal(url));
+  const answered = m.reply && <Quoted q={m.reply} me={me} who={who} onClick={() => onJump(m.reply!.id)} />;
+  if (m.deletedAt)
+    body = <span className="inline-block rounded-[18px] px-4 py-2.5 text-[15.5px] ink3" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>Message deleted</span>;
+  else if (m.kind === 'text')
     body = (
-      <span className={cx('say-text inline-block px-4 py-2.5 text-[16.5px] leading-[1.35]', mine && 'mine', joined && 'joined')} style={{ overflowWrap: 'anywhere' }}>
-        {m.text}
+      <span className={cx('say-text inline-block select-text whitespace-pre-line px-4 py-2.5 text-[16.5px] leading-[1.35]', mine && 'mine', joined && 'joined')} style={{ overflowWrap: 'anywhere' }} onDoubleClick={() => can && settled && react('❤️')}>
+        {answered}
+        <Words text={m.text} onLink={link} />
       </span>
     );
   else if (m.kind === 'song' && tracks[0])
@@ -977,17 +1258,35 @@ function Said({ m, mine, joined, onChanged, onRetry }: { m: Message; mine: boole
     );
   }
   return (
-    <div
-      className={cx('surface group relative flex flex-col', mine ? 'items-end' : 'items-start', !joined && 'mb-4')}
-      style={{ opacity: m.pending ? 0.6 : 1 }}
-      onPointerDown={(ev) => ev.pointerType !== 'mouse' && (hold.current = window.setTimeout(() => setOpen(true), 420))}
-      onPointerUp={() => clearTimeout(hold.current)}
-      onPointerLeave={() => (clearTimeout(hold.current), setOpen(false))}
-      onContextMenu={(ev) => (ev.preventDefault(), setOpen(true))}
-    >
+    <div id={`m-${m.id}`} className={cx('surface group relative flex flex-col', mine ? 'items-end' : 'items-start', !joined && 'mb-4')} style={{ opacity: m.pending ? 0.6 : 1 }} onContextMenu={(ev) => (ev.preventDefault(), justHeld() || options(ev))}>
+      {touch && can && (
+        <span ref={hint} className="answer-hint" aria-hidden>
+          <Icon name="chat" size={19} />
+        </span>
+      )}
       {m.note && <p className="m-0 mb-1 text-[15px] ink2">{m.note}</p>}
-      <div className="max-w-[min(560px,82%)]">{body}</div>
-      {marks.length > 0 && <span className={cx('-mt-2 text-[20px]', mine ? 'mr-3' : 'ml-3')}>{marks.join('')}</span>}
+      <div ref={ref} className={cx('flex max-w-full items-center gap-1 touch-pan-y', mine && 'flex-row-reverse')}>
+        <div className="min-w-0 max-w-[min(560px,82vw)]">
+          {m.kind !== 'text' && answered}
+          {body}
+        </div>
+        {settled && (
+          <span className="beside">
+            {can && <IconBtn icon="chat" label="Answer" size={34} iconSize={17} onClick={onAnswer} />}
+            <IconBtn icon="more" label="More for this message" size={34} iconSize={17} onClick={(ev) => options((ev.currentTarget as HTMLElement).getBoundingClientRect())} />
+          </span>
+        )}
+      </div>
+      {marks.length > 0 && (
+        <span className={cx('relative -mt-2 flex gap-1', mine ? 'mr-2.5' : 'ml-2.5')}>
+          {marks.map(([r, n]) => (
+            <button key={r} type="button" className="react-chip pop-in" aria-pressed={own === r} aria-label={`${r}, ${n}`} disabled={!can} onClick={() => react(r)}>
+              {r}
+              {n > 1 && <b>{n}</b>}
+            </button>
+          ))}
+        </span>
+      )}
       {!joined && (
         <span className="mt-1 px-2 text-[13px] ink3">
           {m.failed ? (
@@ -997,24 +1296,19 @@ function Said({ m, mine, joined, onChanged, onRetry }: { m: Message; mine: boole
           ) : m.pending ? (
             'Sending'
           ) : (
-            `${ago(m.createdAt)}${mine && m.readAt ? ', seen' : ''}`
+            `${clockOf(m.createdAt)}${mine && m.readAt ? ', seen' : ''}`
           )}
         </span>
       )}
-      {open && !m.pending && !m.failed && (
-        <span className="menu-box absolute -top-12 z-[4] flex rounded-full p-1" style={{ transformOrigin: mine ? '90% 100%' : '10% 100%' }}>
-          {REACT.map((r) => (
-            <button key={r} className="press grid h-11 w-11 place-items-center text-[24px]" aria-label={`React ${r}`} onClick={() => (setOpen(false), void social.react(m.id, r).then(onChanged).catch((err) => e.notify(socialError(err))))}>
-              {r}
-            </button>
-          ))}
-          {!mine && (
-            <button className="press grid h-11 w-11 place-items-center" aria-label="Report this message" title="Report this message" onClick={() => (setOpen(false), setReport(true))}>
-              <Icon name="shield" size={19} />
-            </button>
-          )}
-        </span>
-      )}
+      <Confirm
+        open={sure}
+        danger
+        title="Delete this message?"
+        body={`It goes for ${who} too.`}
+        confirm="Delete"
+        onClose={() => setSure(false)}
+        onConfirm={() => void social.unsend(withId, m.id).then(onChanged).catch((err) => e.notify(socialError(err)))}
+      />
       {report && <ReportDialog open userId={m.from} name="this message" messageId={m.id} onClose={() => setReport(false)} />}
     </div>
   );
@@ -1022,9 +1316,12 @@ function Said({ m, mine, joined, onChanged, onRetry }: { m: Message; mine: boole
 
 // ------------------------------------------------------------------ community
 export type CommunityTab = 'charts' | 'battles' | 'bounties' | 'rooms' | 'twins';
-export function CommunityPage({ tab = 'charts' }: { tab?: CommunityTab }) {
-  const [t, setT] = useState<CommunityTab>(tab);
-  useEffect(() => setT(tab), [tab]);
+let lastTab: CommunityTab = 'charts';
+export function CommunityPage({ tab }: { tab?: CommunityTab }) {
+  const [t, setTab] = useState<CommunityTab>(tab || lastTab);
+  // Coming back from a playlist, you're on the tab you left.
+  const setT = (x: CommunityTab) => setTab((lastTab = x));
+  useEffect(() => void (tab && setT(tab)), [tab]);
   return (
     <div>
       <Title>Community</Title>
@@ -1040,6 +1337,7 @@ function useLoad<T>(cached: T | null | undefined, f: () => Promise<T>) {
   const [d, setD] = useState<T | null>(null);
   const [error, setError] = useState('');
   const load = () => f().then((r) => (setD(r), setError(''))).catch((err) => setError(socialError(err)));
+  useRefresh(load);
   useEffect(() => void load(), []);
   const now = d ?? cached ?? null;
   return { d: now, setD, error: now ? '' : error, load };

@@ -1,5 +1,6 @@
 package com.groove.music.player
 
+import com.groove.music.Guard
 import com.groove.music.data.remote.cloud.CloudHttpException
 import com.groove.music.data.remote.cloud.CloudSyncRepository
 import com.groove.music.domain.model.AudioSourceType
@@ -81,6 +82,7 @@ class JamKeeper(
     private var starting: String? = null
     private var rateNow = 1f
     private var rateAt = 0L
+    private var aheadSince = 0L
 
     private data class Said(val id: String, val playing: Boolean, val pos: Long, val at: Long, val rate: Float)
     private var said = Said("", false, 0L, 0L, 1f)
@@ -129,7 +131,7 @@ class JamKeeper(
 
     /** The screens did something in the room themselves; this is the answer they got. */
     fun absorb(answer: JsonObject) {
-        if (room != null && answer["roomCode"] != null) enter(answer)
+        if (room != null && answer["roomCode"] != null) Guard.quietly { enter(answer) }
     }
 
     /** The AI DJ's line goes to everyone in the room. */
@@ -150,16 +152,22 @@ class JamKeeper(
                 while (isActive) {
                     delay(2_000L)
                     val r = room ?: break
-                    runCatching { ask("GET", mapOf("code" to r.roomCode, "qrev" to r.queueRev.toString())) }
-                        .onSuccess { if (room?.roomCode == r.roomCode) enter(it) }
-                        .onFailure { if (it is CancellationException) throw it; if (isGone(it)) over(it.message) }
+                    try {
+                        val got = ask("GET", mapOf("code" to r.roomCode, "qrev" to r.queueRev.toString()))
+                        if (room?.roomCode == r.roomCode) enter(got)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        // One answer that can't be used doesn't end the music; the next one comes in two seconds.
+                        if (isGone(e)) over(e.message) else if (e !is CloudHttpException) Guard.note(e)
+                    }
                 }
             }
             launch {
                 while (isActive) {
                     delay(300L)
                     val r = room ?: break
-                    runCatching { if (r.isHost) tellWhere(r) else follow(r) }.onFailure { if (it is CancellationException) throw it }
+                    Guard.quietly { if (r.isHost) tellWhere(r) else follow(r) }
                 }
             }
             launch {
@@ -252,17 +260,28 @@ class JamKeeper(
         val same = here != null && (if (here.jamKey != null) here.jamKey == target.jamKey else here.id == target.id)
         if (!same) {
             if (starting == target.jamKey) return
+            // Our song ended a moment before the host's and the next one is on already. The room says so within a
+            // second or two; going back until then would start the old song over and over.
+            val now = System.currentTimeMillis()
+            val next = here?.jamKey != null && here.jamKey == r.queue.getOrNull(r.currentIndex + 1)?.jamKey
+            if (next && r.isPlaying && target.durationMs > 0L && where(r) >= target.durationMs - 3_000L) {
+                if (aheadSince == 0L) aheadSince = now
+                if (now - aheadSince < 12_000L) return
+            }
+            aheadSince = 0L
             starting = target.jamKey
             try {
                 rateNow = r.rate
                 deck.follow(r.rate, pitchFor(r.rate))
                 weArePlaying = r.isPlaying && !held
-                deck.start(r.queue, r.currentIndex, where(r) + 700L, weArePlaying, r.title ?: "Jam ${r.roomCode}")
+                val from = where(r) + 700L
+                deck.start(r.queue, r.currentIndex, if (target.durationMs > 0L) from.coerceAtMost((target.durationMs - 1_500L).coerceAtLeast(0L)) else from, weArePlaying, r.title ?: "Jam ${r.roomCode}")
             } finally {
                 starting = null
             }
             return
         }
+        aheadSince = 0L
         if (deck.wantsToPlay) held = false
         else if (weArePlaying) {
             // Not our doing: a call, the headphones, or a finger on pause.

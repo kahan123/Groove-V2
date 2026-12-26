@@ -3,6 +3,7 @@ import '../preview/stub';
 import type { Track } from '../electron/types';
 const S = window.grooveDesktop as any;
 const { V } = (window as any).grooveDemo;
+if (location.search.includes('admin=1')) V.account.user.isAdmin = true;
 const line: string[] = [];
 const push = (o: unknown) => (line.push(JSON.stringify(o)), setTimeout(() => (window as any).grooveWake?.(), 0));
 let q: Track[] = [];
@@ -84,6 +85,6 @@ const said = new Set<string>();
       .then((v) => push({ t: 'reply', id, v: v ?? null }), (e) => push({ t: 'reply', id, error: e.message }));
   },
 };
-localStorage.setItem('groove.whatsNewSeen', '6.1.0');
+if (!location.search.includes('new=1')) void import('../package.json').then((p) => localStorage.setItem('groove.whatsNewSeen', p.version));
 setTimeout(() => (window as any).grooveEdges?.(34, 20, false), 300);
 void import('./main');

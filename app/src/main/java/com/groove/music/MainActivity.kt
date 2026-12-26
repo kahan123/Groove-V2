@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.IS_LAB_UI) {
             setContent { com.groove.music.lab.GrooveLabApp(mainViewModel = mainViewModel) }
         } else {
-            water!!.show()
+            water!!.show(again = savedInstanceState != null)
         }
     }
 
@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            lifecycleScope.launch {
+            lifecycleScope.launch(Guard.handler) {
                 mainViewModel.cloudAccount.first { it.isSignedIn }
                 permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
             }

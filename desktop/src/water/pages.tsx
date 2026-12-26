@@ -8,7 +8,9 @@ import { Icon } from '../ui/icons';
 import { Art, Confirm, cx, Empty, fmtLong, relTime, SkRows, splitTitle, useCompact, useMenu, songCount } from '../ui/kit';
 import { useNav, type DetailView, type LibFilter } from '../ui/nav';
 import { FollowArtistButton, FollowedArtistsView, PublicCover, ReportDialog } from './dialogs';
-import { openShelfItem, PlaylistThumb, sourceLabel } from '../ui/tracks';
+import { MenuHead, openShelfItem, PlaylistThumb, sourceLabel, useItemMenu } from '../ui/tracks';
+import { useRefresh } from './flow';
+import { typeIn } from './touch';
 import { Card, Water } from './card';
 import { Btn, Field, IconBtn, Modal, PlayDrop, Progress, Segmented } from './parts';
 import { CoverCard, Row, Stream } from './rows';
@@ -114,19 +116,51 @@ function Mood({ label, i, onClick }: { label: string; i: number; onClick: () => 
   );
 }
 
+/** What you searched for last: an album you opened from it is one step away from the same answers. */
+let found: { q: string; filter: SearchFilter; res: SearchResultBundle; at: number } | null = null;
+
 export function SearchPage({ focus, q: asked }: { focus?: number; q?: string }) {
   const e = useEng();
   const nav = useNav();
   const compact = useCompact();
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<SearchFilter>('SONGS');
+  const before = useRef(!asked && found && Date.now() - found.at < 40 * 60_000 ? found : null).current;
+  const [q, setQ] = useState(before?.q || '');
+  const [filter, setFilter] = useState<SearchFilter>(before?.filter || 'SONGS');
   const [sugs, setSugs] = useState<string[]>([]);
-  const [res, setRes] = useState<SearchResultBundle | null>(null);
+  const [res, setRes] = useState<SearchResultBundle | null>(before?.res || null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const turn = useRef(0);
   useEffect(() => {
-    if (!compact) input.current?.focus({ preventScroll: true });
+    found = res ? { q, filter, res, at: Date.now() } : null;
+    // Only once the answers are there: while you type, the last ones still count.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [res]);
+  const say = useRef(() => {});
+  useEffect(() => {
+    const ask = (ev: Event) => {
+      if ((ev as CustomEvent).detail === 'voice') return say.current();
+      typeIn(input.current, true);
+    };
+    // Scrolling the answers puts the keyboard away.
+    const sc = input.current?.closest('.scroll');
+    const away = () => document.activeElement === input.current && input.current?.blur();
+    addEventListener('groove:focus-search', ask);
+    sc?.addEventListener('touchmove', away, { passive: true });
+    return () => {
+      removeEventListener('groove:focus-search', ask);
+      sc?.removeEventListener('touchmove', away);
+    };
+    // The box moves to another place in the page when the answers come.
+  }, [!!res]);
+  /** Asked for on purpose: the keyboard has done its work. */
+  const now = (text?: string) => {
+    if (compact) input.current?.blur();
+    void run(text);
+  };
+  useEffect(() => {
+    if (!compact && !before) input.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, compact]);
   useEffect(() => {
     const s = q.trim();
@@ -188,6 +222,7 @@ export function SearchPage({ focus, q: asked }: { focus?: number; q?: string }) 
       e.notify('Voice search isn’t available here');
     }
   };
+  say.current = voice;
   const recent = e.vault?.recentSearches || [];
   const top = res?.topResult || null;
   const other = res ? [...res.albums, ...res.playlists] : [];
@@ -219,7 +254,8 @@ export function SearchPage({ focus, q: asked }: { focus?: number; q?: string }) 
               setBusy(false);
             }
           }}
-          onKeyDown={(ev) => ev.key === 'Enter' && void run()}
+          onKeyDown={(ev) => ev.key === 'Enter' && now()}
+          enterKeyHint="search"
           placeholder="Songs, artists, albums or playlists"
           aria-label="Search songs, artists, albums and playlists"
           className="h-full min-w-0 flex-1 bg-transparent text-[17px] font-medium outline-none"
@@ -231,7 +267,7 @@ export function SearchPage({ focus, q: asked }: { focus?: number; q?: string }) 
       {sugs.length > 0 && !busy && q.trim() !== (res ? q : '') && (
         <div className="mt-3 flex flex-wrap gap-2">
           {sugs.slice(0, compact ? 5 : 8).map((s, i) => (
-            <button key={s} className="surface btn btn-soft h-[36px] rounded-[11px] px-3.5 text-[14.5px] font-medium" style={{ ['--i' as string]: i }} onClick={() => void run(s)}>
+            <button key={s} className="surface btn btn-soft h-[36px] rounded-[11px] px-3.5 text-[14.5px] font-medium" style={{ ['--i' as string]: i }} onClick={() => now(s)}>
               {s}
             </button>
           ))}
@@ -251,7 +287,7 @@ export function SearchPage({ focus, q: asked }: { focus?: number; q?: string }) 
               <div className="mb-8 flex flex-wrap items-center gap-2">
                 {recent.slice(0, compact ? 6 : 12).map((r, i) => (
                   <span key={r.query} className="surface btn-soft inline-flex h-[36px] items-center rounded-[11px] pl-3.5" style={{ ['--i' as string]: i }}>
-                    <button className="btn text-[14.5px] font-medium" onClick={() => void run(r.query)}>
+                    <button className="btn text-[14.5px] font-medium" onClick={() => now(r.query)}>
                       {r.query}
                     </button>
                     <button aria-label={`Forget ${r.query}`} className="grid h-[36px] w-9 place-items-center ink3" onClick={() => void bridge().vault.removeRecentSearch(r.query).then(e.setVault)}>
@@ -385,6 +421,7 @@ export function DetailPage({ view }: { view: DetailView }) {
     },
     30 * 60_000
   );
+  useRefresh(view.kind === 'playlist' ? (local?.sourceProvider ? () => e.freshen(local.id) : null) : () => kept.reload());
   // A playlist edited together: pick up what the others added since last time.
   useEffect(() => {
     if (local?.sourceProvider === 'shared') void e.freshen(local.id);
@@ -471,7 +508,15 @@ export function DetailPage({ view }: { view: DetailView }) {
                   }
                 : undefined
             }
-            onRemove={local?.isEditable ? async (t) => e.setVault(await bridge().vault.removeTrackFromPlaylist(local.id, t.id)) : undefined}
+            onRemove={
+              local?.isEditable
+                ? async (t) => {
+                    const back = [...local.tracks];
+                    e.setVault(await bridge().vault.removeTrackFromPlaylist(local.id, t.id));
+                    e.notify(`${splitTitle(t.title)[0]} is out of ${local.name}`, 'Undo', () => void bridge().vault.setPlaylistTracks(local.id, back).then(e.setVault));
+                  }
+                : undefined
+            }
             onMove={local?.isEditable ? async (a, b) => e.setVault(await bridge().vault.reorderPlaylistTrack(local.id, a, b)) : undefined}
           />
         ) : (
@@ -761,9 +806,13 @@ export function LibraryPage({ filter = 'playlists', folder }: { filter?: LibFilt
   const e = useEng();
   const nav = useNav();
   const menu = useMenu();
+  const itemMenu = useItemMenu();
+  const compact = useCompact();
   const pm = usePlaylistMenu();
   const v = e.vault!;
-  const [sort, setSort] = useState<LibrarySortOrder>('RECENT');
+  const [sort, setSortNow] = useState<LibrarySortOrder>(() => (localStorage.getItem('groove.sort') as LibrarySortOrder) || 'RECENT');
+  const setSort = (s: LibrarySortOrder) => (localStorage.setItem('groove.sort', s), setSortNow(s));
+  useRefresh(() => bridge().cloud.syncNow().then(e.setVault));
   const [q, setQ] = useState('');
   const folders = v.folders || [];
   const inside = folder ? folders.find((f) => f.id === folder) : null;
@@ -802,11 +851,12 @@ export function LibraryPage({ filter = 'playlists', folder }: { filter?: LibFilt
       </Title>
       <Field value={q} onChange={setQ} placeholder="Find anything in your library" icon="search" className="mb-4 max-w-[520px]" trailing={q ? <IconBtn icon="close" label="Clear" size={32} iconSize={14} onClick={() => setQ('')} /> : undefined} />
       {q.trim() ? <Found q={q} /> : <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-        <Segmented value={filter} onChange={(f) => nav.go({ name: 'library', filter: f })} options={tabs} />
-        <Btn kind="ghost" size="sm" icon="sort" onClick={() => menu({ left: innerWidth - 260, right: innerWidth - 40, top: 180, bottom: 210, width: 220, height: 30 } as DOMRect, SORTS.map((s) => ({ label: s.l, icon: s.v === sort ? ('check' as const) : ('sort' as const), onClick: () => setSort(s.v) })))}>
+      <div className={cx('mb-5 flex items-center justify-between gap-2', !compact && 'flex-wrap')}>
+        <Segmented value={filter} onChange={(f) => nav.go({ name: 'library', filter: f })} options={tabs} className={compact ? 'min-w-0 flex-1 w-full' : ''} />
+        {compact && <IconBtn icon="sort" label={`Order: ${SORTS.find((s) => s.v === sort)?.l}`} size={48} iconSize={20} className="btn-soft !rounded-[14px]" onClick={(ev) => menu((ev.currentTarget as HTMLElement).getBoundingClientRect(), SORTS.map((s) => ({ label: s.l, icon: s.v === sort ? ('check' as const) : ('sort' as const), onClick: () => setSort(s.v) })), <b className="text-[17px] font-semibold">In what order?</b>)} />}
+        {!compact && <Btn kind="ghost" size="sm" icon="sort" onClick={() => menu({ left: innerWidth - 260, right: innerWidth - 40, top: 180, bottom: 210, width: 220, height: 30 } as DOMRect, SORTS.map((s) => ({ label: s.l, icon: s.v === sort ? ('check' as const) : ('sort' as const), onClick: () => setSort(s.v) })))}>
           {SORTS.find((s) => s.v === sort)?.l}
-        </Btn>
+        </Btn>}
       </div>
       {e.bulkDl && !e.bulkDl.finished && (
         <Card level="40%" className="mb-5 max-w-[640px] p-4">
@@ -853,7 +903,7 @@ export function LibraryPage({ filter = 'playlists', folder }: { filter?: LibFilt
       ) : filter === 'albums' ? (
         <div className="tiles">
           {(v.savedAlbums || []).map((a, i) => (
-            <CoverCard key={a.id} art={a.artworkUrl} seed={a.id} className="surface" style={{ ['--i' as string]: Math.min(i, 12) }} name={a.title} note={[a.artist, a.year].filter(Boolean).join(', ')} onClick={() => nav.go({ name: 'detail', view: { kind: 'collection', browseId: a.id, title: a.title, artworkUrl: a.artworkUrl } })} />
+            <CoverCard key={a.id} art={a.artworkUrl} seed={a.id} className="surface" style={{ ['--i' as string]: Math.min(i, 12) }} name={a.title} note={[a.artist, a.year].filter(Boolean).join(', ')} onContextMenu={(at) => itemMenu(at, { kind: 'album', id: a.id, browseId: a.id, title: a.title, subtitle: a.artist, artworkUrl: a.artworkUrl })} onClick={() => nav.go({ name: 'detail', view: { kind: 'collection', browseId: a.id, title: a.title, artworkUrl: a.artworkUrl } })} />
           ))}
         </div>
       ) : filter === 'playlists' ? (
@@ -899,7 +949,7 @@ export function LibraryPage({ filter = 'playlists', folder }: { filter?: LibFilt
             {pls.map((p, i) => {
               const s = p.tracks.filter((t) => t.sourceType === 'STREAM');
               const off = s.filter((t) => e.dlSet.has(t.id)).length;
-              return <CoverCard key={p.id} art={p.artworkUrl || p.tracks[0]?.artworkUrl} seed={p.id} className="surface" style={{ ['--i' as string]: Math.min(i, 12) }} name={p.name} note={`${p.tracks.length} songs${off ? (off === s.length ? ', offline' : `, ${off} offline`) : ''}`} onClick={() => nav.go({ name: 'detail', view: { kind: 'playlist', id: p.id } })} onContextMenu={(ev) => (ev.preventDefault(), menu(ev, pm.items(p)))} cover={<PlaylistThumb p={p} className="h-full w-full" radius={13} />} />;
+              return <CoverCard key={p.id} art={p.artworkUrl || p.tracks[0]?.artworkUrl} seed={p.id} className="surface" style={{ ['--i' as string]: Math.min(i, 12) }} name={p.name} note={`${p.tracks.length} songs${off ? (off === s.length ? ', offline' : `, ${off} offline`) : ''}`} onClick={() => nav.go({ name: 'detail', view: { kind: 'playlist', id: p.id } })} onContextMenu={(at) => menu(at, pm.items(p), <MenuHead art={p.artworkUrl?.startsWith('groove-cover:') ? p.tracks[0]?.artworkUrl : p.artworkUrl || p.tracks[0]?.artworkUrl} seed={p.id} title={p.name} line={songCount(p.tracks.length)} />)} cover={<PlaylistThumb p={p} className="h-full w-full" radius={13} />} />;
             })}
           </div>
           <Card level="44%" className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-4 p-5">

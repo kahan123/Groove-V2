@@ -1,5 +1,7 @@
 package com.groove.music.domain.model
 
+import com.groove.music.data.remote.dto.Whole
+
 enum class EqualizerPreset(
     val label: String,
     val bandsDb: List<Float>, // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz
@@ -217,11 +219,11 @@ data class UserSettings(
 
 /** An album kept in the library as an album. */
 @kotlinx.serialization.Serializable
-data class SavedAlbum(val id: String, val title: String, val artist: String = "", val artworkUrl: String? = null, val year: String? = null, val addedAt: Long = 0L)
+data class SavedAlbum(val id: String, val title: String, val artist: String = "", val artworkUrl: String? = null, val year: String? = null, val addedAt: Whole = 0L)
 
 /** A folder of playlists. */
 @kotlinx.serialization.Serializable
-data class LibraryFolder(val id: String, val name: String, val playlistIds: List<String> = emptyList(), val updatedAt: Long = 0L)
+data class LibraryFolder(val id: String, val name: String, val playlistIds: List<String> = emptyList(), val updatedAt: Whole = 0L)
 
 data class ListeningStats(
     val totalPlays: Int = 0,

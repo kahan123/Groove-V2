@@ -157,7 +157,7 @@ export function SongWater() {
 }
 
 type Tag = 'div' | 'section' | 'article' | 'button';
-export function Card({ as = 'div', level, from, tone, dry, className = '', style, children, ...p }: { as?: Tag; level?: string; from?: string | null; /** "r g b", when the card has its own colour. */ tone?: string; /** No water in this one. */ dry?: boolean } & Omit<React.HTMLAttributes<HTMLElement> & React.ButtonHTMLAttributes<HTMLElement>, 'from'>) {
+export function Card({ as = 'div', level, from, tone, dry, className = '', style, children, ...p }: { as?: Tag; level?: string; from?: string | null; /** "r g b", when the card has its own colour. */ tone?: string; /** No water in this one. */ dry?: boolean; ref?: React.Ref<any> } & Omit<React.HTMLAttributes<HTMLElement> & React.ButtonHTMLAttributes<HTMLElement>, 'from'>) {
   const El = as as React.ElementType;
   return (
     <El {...(as === 'button' ? { type: 'button' } : {})} {...p} className={cx('card', as === 'button' && 'tap', className)} style={{ ...(tone ? { ['--wa' as string]: tone } : {}), ...style }}>

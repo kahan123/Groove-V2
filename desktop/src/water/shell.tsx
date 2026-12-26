@@ -1,15 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Track } from '../../electron/types';
 import { warmHooksOnStartup } from '../engine/hookFeed';
 import { refreshAiQuota, setAiQuota } from '../engine/ai';
 import { useBadgePolling, useBadges } from '../engine/social';
 import { onFrame } from '../engine/frame';
 import { bridge, useEng } from '../engine/useEngine';
 import { Icon, type IconName } from '../ui/icons';
-import { Art, Avatar, cx, splitTitle, useCompact } from '../ui/kit';
+import { Art, Avatar, cx, splitTitle, useCompact, useMenu } from '../ui/kit';
+import { useSongMenu } from '../ui/tracks';
 import { useNav, type Route } from '../ui/nav';
 import { IconBtn, PlayDrop, Segmented, Slider } from './parts';
 import { Card } from './card';
 import { Title, TONES } from './pages';
+import { refreshNow } from './flow';
+import { buzz, justHeld, useTouch } from './touch';
 import { Lagoon } from './world';
 
 /** Things that keep themselves up to date while you're signed in. */
@@ -53,6 +57,67 @@ export function TopBar() {
   );
 }
 
+function MiniSong({ t, line, at = '' }: { t: Track; line?: React.ReactNode; at?: '' | 'before' | 'after' }) {
+  return (
+    <span className={cx('mini-song', at)} aria-hidden={!!at || undefined}>
+      <Art url={t.artworkUrl} seed={t.id} radius={16} className="h-[50px] w-[50px]" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate1 text-[18.5px] font-semibold">{splitTitle(t.title)[0]}</span>
+        <span key={String(line)} className={cx('block truncate1 text-[15.5px] ink2', !at && 'surface')}>{line || t.artist}</span>
+      </span>
+    </span>
+  );
+}
+/** The song that's on, with its neighbours just out of sight. Push it aside and the next one is there; push it up and you're in front of it. */
+function MiniSongs({ line }: { line?: React.ReactNode }) {
+  const e = useEng();
+  const nav = useNav();
+  const menu = useSongMenu();
+  const t = e.currentTrack!;
+  const i = e.currentIndex;
+  const before = i > 0 ? e.queue[i - 1] : null;
+  const after = e.queue[i + 1] || (e.repeatMode === 'ALL' && e.queue.length > 1 ? e.queue[0] : null);
+  const strip = useRef<HTMLSpanElement>(null);
+  const back = useRef(0);
+  const put = (x: string, ms: number) => {
+    const s = strip.current;
+    if (!s) return;
+    s.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2, .9, .25, 1)` : 'none';
+    s.style.transform = x;
+  };
+  const land = (way: 1 | -1) => {
+    put(`translate3d(${way * 100}%, 0, 0)`, 220);
+    buzz(true);
+    setTimeout(() => (way < 0 ? e.next() : e.jumpTo(i - 1)), 130);
+    // In someone else's Jam they pick the songs: then it comes back.
+    clearTimeout(back.current);
+    back.current = window.setTimeout(() => put('', 380), 1300);
+  };
+  useLayoutEffect(() => {
+    clearTimeout(back.current);
+    put('', 0);
+  }, [t.id, i]);
+  const ref = useTouch<HTMLButtonElement>({
+    still: true,
+    free: true,
+    at: 78,
+    left: after ? () => land(-1) : null,
+    right: before ? () => land(1) : null,
+    up: () => nav.openPlayer('cover' as any),
+    hold: (at) => menu(at, t),
+    onPull: (x, _, letGo) => put(x ? `translate3d(${x.toFixed(1)}px, 0, 0)` : '', letGo ? 320 : 0),
+  });
+  return (
+    <button ref={ref} type="button" aria-label={`${t.title}. Step closer to the song`} onClick={() => nav.openPlayer('cover' as any)} onContextMenu={(ev) => (ev.preventDefault(), justHeld() || menu(ev, t))} className="mini-songs">
+      <span ref={strip} className="mini-strip">
+        {before && <MiniSong t={before} at="before" />}
+        <MiniSong t={t} line={line} />
+        {after && <MiniSong t={after} at="after" />}
+      </span>
+    </button>
+  );
+}
+
 type Tab = 'home' | 'explore' | 'hooks' | 'library' | 'more';
 export function Dock() {
   const e = useEng();
@@ -61,7 +126,39 @@ export function Dock() {
   const badges = useBadges();
   const r = nav.route.name;
   const tab: Tab = r === 'home' || r === 'explore' || r === 'hooks' || r === 'library' ? r : r === 'detail' || r === 'public' || r === 'disliked' ? 'library' : 'more';
-  const go = (t: Tab) => nav.go({ name: t } as Route);
+  const go = (to: Tab) => {
+    if (to !== tab || r !== to) return nav.go({ name: to } as Route);
+    // The tab you're on already: back up. On Search it's the box you want, and at the top of a page, what's new.
+    const page = document.querySelector<HTMLElement>('main.page');
+    if (to === 'explore') dispatchEvent(new CustomEvent('groove:focus-search'));
+    if (page && page.scrollTop > 6) page.scrollTo({ top: 0, behavior: 'smooth' });
+    else if (to === 'home') void refreshNow();
+  };
+  const menu = useMenu();
+  const songMenu = useSongMenu();
+  const v = e.vault;
+  /** Hold a tab for what you'd most likely do there. */
+  const tabMenu = (at: { clientX: number; clientY: number }) => {
+    const all = [...(tabsRef.current?.querySelectorAll('[role=tab]') || [])];
+    const on = all.findIndex((b) => {
+      const q = b.getBoundingClientRect();
+      return at.clientX >= q.left && at.clientX <= q.right;
+    });
+    const which = (['home', 'explore', 'hooks', 'library', 'more'] as Tab[])[on];
+    const liked = v?.likedTracks || [];
+    if (which === 'home') menu(at, [{ label: 'Play something for me', icon: 'play', onClick: () => (e.recommended.length ? e.playAll(e.recommended, false, 'For you') : e.playAll(liked, true, 'Liked')) }, { label: 'Fetch new picks', icon: 'refresh', onClick: () => (nav.go({ name: 'home' }), void e.loadHome()) }]);
+    else if (which === 'explore') menu(at, [{ label: 'Search', icon: 'search', onClick: () => (nav.go({ name: 'explore' }), setTimeout(() => dispatchEvent(new CustomEvent('groove:focus-search')), 60)) }, { label: 'Say it', icon: 'mic', onClick: () => (nav.go({ name: 'explore' }), setTimeout(() => dispatchEvent(new CustomEvent('groove:focus-search', { detail: 'voice' })), 60)) }, ...(e.aiOn ? [{ label: 'Ask Groove AI', icon: 'sparkle' as const, onClick: () => nav.go({ name: 'chat' }) }] : [])]);
+    else if (which === 'library')
+      menu(at, [
+        ...(liked.length ? [{ label: 'Shuffle your liked songs', icon: 'shuffle' as const, onClick: () => e.playAll(liked, true, 'Liked') }] : []),
+        { label: 'Liked songs', icon: 'heart', onClick: () => nav.go({ name: 'library', filter: 'liked' }) },
+        { label: 'Saved on this device', icon: 'download', onClick: () => nav.go({ name: 'library', filter: 'downloads' }) },
+        { label: 'New playlist', icon: 'add', onClick: () => nav.editPlaylist(null) },
+      ]);
+    else if (which === 'more') menu(at, [{ label: 'Messages', icon: 'chat', onClick: () => nav.go({ name: 'messages' }) }, { label: 'Friends', icon: 'users', onClick: () => nav.go({ name: 'friends' }) }, { label: 'Start a Jam', icon: 'radio', onClick: () => nav.go({ name: 'together', tab: 'jam' }) }, { label: 'Settings', icon: 'settings', onClick: () => nav.go({ name: 'settings' }) }]);
+    else if (which === 'hooks') nav.go({ name: 'hooks' });
+  };
+  const tabsRef = useTouch<HTMLDivElement>({ hold: tabMenu, still: true });
   const t = e.currentTrack;
   const [ending, setEnding] = useState(false);
   useEffect(() => {
@@ -74,6 +171,7 @@ export function Dock() {
   const next = ending && e.repeatMode !== 'ONE' ? e.queue[e.currentIndex + 1] : null;
   const line = e.mixNote ? 'Mixing into the next one' : next ? `Next, ${splitTitle(next.title)[0]}` : t?.artist;
   const tabs = (
+    <div ref={tabsRef} onContextMenu={(ev) => (ev.preventDefault(), justHeld() || tabMenu(ev))}>
     <Segmented<Tab>
       value={tab}
       onChange={go}
@@ -87,17 +185,19 @@ export function Dock() {
         { value: 'more', label: badges.messages + (badges.notifications || 0) > 0 ? <span className="news">More</span> : 'More' },
       ]}
     />
+    </div>
   );
   const mini = t && (
     <div data-tour="player_bar" className="flex min-w-0 items-center gap-3">
-      <button aria-label="Step closer to the song" onClick={() => nav.openPlayer('cover' as any)} className="press flex min-w-0 items-center gap-3.5 text-left">
-        <Art url={t.artworkUrl} seed={t.id} radius={16} className={cx('h-[58px] w-[58px]', compact && '!h-[50px] !w-[50px]')} />
+      {compact ? <MiniSongs line={line} /> : (
+      <button aria-label="Step closer to the song" onClick={() => nav.openPlayer('cover' as any)} onContextMenu={(ev) => (ev.preventDefault(), songMenu(ev, t))} className="press flex min-w-0 items-center gap-3.5 text-left">
+        <Art url={t.artworkUrl} seed={t.id} radius={16} className="h-[58px] w-[58px]" />
         <span className="min-w-0">
           <span className="block truncate1 text-[18.5px] font-semibold">{splitTitle(t.title)[0]}</span>
           <span key={line} className="surface block truncate1 text-[15.5px] ink2">{line}</span>
         </span>
       </button>
-      {compact && <span className="flex-1" />}
+      )}
       <PlayDrop playing={e.isPlaying} buffering={e.isBuffering} onClick={() => void e.togglePlay()} size={50} />
       <IconBtn icon="next" label="Next" onClick={e.next} size={44} iconSize={24} />
     </div>
@@ -125,7 +225,7 @@ export function Dock() {
     </footer>
   );
   // The tabs have a small piece of water of their own, so the rest can lie still.
-  return <Lagoon className="!fixed inset-x-0 bottom-0 z-[30]">{dock}</Lagoon>;
+  return <Lagoon className="dock-water !fixed inset-x-0 bottom-0 z-[30]">{dock}</Lagoon>;
 }
 
 /** Every other place in Groove. */

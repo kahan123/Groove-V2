@@ -14,6 +14,8 @@ import { Art, cx, Empty, fmtLong, fmtTime, splitTitle, songCount } from '../ui/k
 import { useNav } from '../ui/nav';
 import { PlaylistThumb } from '../ui/tracks';
 import { Btn, Chip, Field, IconBtn, Slider, Spinner } from './parts';
+import { justHeld, Pull } from './touch';
+import { useSongMenu } from '../ui/tracks';
 import { Card, Glass } from './card';
 
 // ------------------------------------------------------------------ what's next
@@ -21,6 +23,7 @@ const ROW = 68;
 /** The rest of the queue. Drag a song by its handle, swipe-free; anything you change can be undone. */
 export function QueueSheet() {
   const e = useEng();
+  const songMenu = useSongMenu();
   const [drag, setDrag] = useState<{ i: number; dy: number } | null>(null);
   const from = useRef(0);
   const [wish, setWish] = useState('');
@@ -90,13 +93,19 @@ export function QueueSheet() {
               >
                 <Icon name="drag" size={20} />
               </span>
-              <button className="press flex min-w-0 flex-1 items-center gap-4 text-left" onClick={() => e.jumpTo(i)} aria-label={`Play ${t.title} now`}>
+              <Pull
+                className="min-w-0 flex-1"
+                left={{ icon: 'trash', label: 'Take it out', run: () => (undoable(`${splitTitle(t.title)[0]} is out`), e.removeFromQueue(i)) }}
+                hold={(at) => songMenu(at, t)}
+              >
+              <button className="flex w-full min-w-0 items-center gap-4 text-left" onClick={() => e.jumpTo(i)} onContextMenu={(ev) => (ev.preventDefault(), justHeld() || songMenu(ev, t))} aria-label={`Play ${t.title} now`}>
                 <Art url={t.artworkUrl} seed={t.id} className="h-[48px] w-[48px]" radius={12} />
                 <span className="min-w-0 flex-1">
                   <b className="block truncate1 text-[16.5px] font-semibold">{splitTitle(t.title)[0]}</b>
                   <span className="block truncate1 text-[14px] ink2">{t.artist}</span>
                 </span>
               </button>
+              </Pull>
               <IconBtn
                 icon="close"
                 label={`Take out ${t.title}`}

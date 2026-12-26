@@ -1,6 +1,7 @@
 package com.groove.music.social
 
 import android.content.Context
+import com.groove.music.data.remote.dto.Whole
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -26,11 +27,11 @@ class SocialCacheStore @Inject constructor(
 ) {
     @Serializable
     data class SyncMarks(
-        val friends: Long = 0L,
-        val artists: Long = 0L,
-        val inbox: Long = 0L,
-        val notices: Long = 0L,
-        val hooks: Long = 0L,
+        val friends: Whole = 0L,
+        val artists: Whole = 0L,
+        val inbox: Whole = 0L,
+        val notices: Whole = 0L,
+        val hooks: Whole = 0L,
     )
 
     @Serializable

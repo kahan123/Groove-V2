@@ -70,6 +70,21 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
     override suspend fun openFile() = ask(open, arrayOf("application/json", "text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) as? Uri
     override suspend fun openMusic() = (ask(music, arrayOf("audio/*")) as? List<*>).orEmpty().filterIsInstance<Uri>()
     override suspend fun hear() = runCatching { ask(listen, Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) as? String }.getOrNull()
+    override suspend fun allowAlerts(): Boolean {
+        if (com.groove.music.social.GroovePush.isPermitted(act)) return true
+        if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(act, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (ask(permission, Manifest.permission.POST_NOTIFICATIONS) == true) return true
+            // Android asks only so often. After that the switch is in its settings.
+            if (androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(act, Manifest.permission.POST_NOTIFICATIONS)) return false
+        }
+        com.groove.music.Guard.quietly { act.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, act.packageName)) }
+        return false
+    }
+    override fun keys() {
+        val w = web ?: return
+        w.requestFocus()
+        WindowCompat.getInsetsController(act.window, w).show(WindowInsetsCompat.Type.ime())
+    }
     override fun open(url: String) { com.groove.music.ui.screens.update.openExternalBrowserUrl(act, url) }
     override fun look(day: Boolean) {
         WindowCompat.getInsetsController(act.window, root).apply {
@@ -81,10 +96,11 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
         web?.setBackgroundColor(c)
     }
 
-    fun show() {
+    /** [again]: Android took the whole app from memory and you came back to it: the same page opens. */
+    fun show(again: Boolean = false) {
         act.setContentView(root, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        build()
-        act.lifecycleScope.launch { google.requests.collect { consent.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
+        build(again)
+        act.lifecycleScope.launch(com.groove.music.Guard.handler) { google.requests.collect { consent.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, i ->
             val bars = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val keys = i.getInsets(WindowInsetsCompat.Type.ime()).bottom
@@ -102,6 +118,10 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
         act.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 SoundMeter.listening = true
+                if (gone) {
+                    gone = false
+                    build(again = true)
+                }
                 web?.onResume()
                 web?.resumeTimers()
                 bridge?.away = false
@@ -120,14 +140,55 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
 
     private fun js(s: String) = web?.evaluateJavascript(s, null)
 
+    /** The page went while Groove was off screen. It's made again when you come back, not before. */
+    private var gone = false
+    private val falls = ArrayDeque<Long>()
+
+    private fun address(again: Boolean) = "${WATER_HOME}index.html" + (if (com.groove.music.LastCrash.plainPictures(act)) "?plain=1" else "") + if (again) "#back" else ""
+
+    /** Android draws Groove's screens with a part of the system that can be missing, switched off or years old. */
+    private fun cannotDraw(old: Boolean) {
+        val d = act.resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val box = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(px(28), px(28), px(28), px(28))
+        }
+        fun line(text: String, size: Float, bold: Boolean) = android.widget.TextView(act).apply {
+            this.text = text
+            textSize = size
+            setTextColor(if (bold) 0xFFF4F7F9.toInt() else 0xFFA9BCC8.toInt())
+            if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, px(14))
+        }
+        box.addView(line(if (old) "One update first" else "Groove can’t draw its screens", 26f, true))
+        box.addView(line(if (old) "This phone’s Android System WebView is too old for Groove. Update it in the Play Store, then open Groove again." else "Android System WebView is switched off or being updated on this phone. Turn it on or update it in the Play Store, then open Groove again.", 17f, false))
+        box.addView(android.widget.Button(act).apply {
+            text = "Open the Play Store"
+            isAllCaps = false
+            setOnClickListener { open("https://play.google.com/store/apps/details?id=" + (runCatching { WebView.getCurrentWebViewPackage()?.packageName }.getOrNull() ?: "com.google.android.webview")) }
+        })
+        root.removeAllViews()
+        root.addView(box, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
-    private fun build() {
-        val w = WebView(act)
+    private fun build(again: Boolean = false) {
+        val version = runCatching { WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull() }.getOrNull()
+        if (version != null && version < OLDEST) return cannotDraw(old = true)
+        val w = try {
+            WebView(act)
+        } catch (e: Throwable) {
+            com.groove.music.Guard.note(e)
+            return cannotDraw(old = false)
+        }
         web = w
         w.setBackgroundColor(0xFF05060A.toInt())
         w.overScrollMode = android.view.View.OVER_SCROLL_NEVER
         w.isVerticalScrollBarEnabled = false
         w.isHapticFeedbackEnabled = true
+        w.isFocusableInTouchMode = true
         w.setOnLongClickListener { true }
         w.settings.apply {
             javaScriptEnabled = true
@@ -154,9 +215,19 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
                 // The phone took the page's memory back: put a new one in its place. The music never stops.
                 com.groove.music.LastCrash.keep(act, if (d.didCrash()) "The page crashed" else "The phone closed the page to free memory")
                 bridge?.close()
+                bridge = null
                 root.removeView(view)
                 view.destroy()
-                build()
+                web = null
+                val now = android.os.SystemClock.elapsedRealtime()
+                falls.addLast(now)
+                while (falls.first() < now - 180_000L) falls.removeFirst()
+                // Three times in three minutes: this phone hasn't the memory for moving water right now.
+                if (falls.size >= 3) {
+                    com.groove.music.LastCrash.setPlain(act, true)
+                    falls.clear()
+                }
+                if (act.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) build(again = true) else gone = true
                 return true
             }
             override fun onPageFinished(view: WebView, url: String) = ViewCompat.requestApplyInsets(root)
@@ -166,12 +237,13 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
             override fun onPermissionRequest(r: android.webkit.PermissionRequest) {
                 val wanted = android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE
                 if (!r.origin.toString().startsWith(WATER_HOME.trimEnd('/')) || wanted !in r.resources) return r.deny()
-                act.lifecycleScope.launch { if (ask(permission, Manifest.permission.RECORD_AUDIO) == true) r.grant(arrayOf(wanted)) else r.deny() }
+                act.lifecycleScope.launch(com.groove.music.Guard.handler) { if (ask(permission, Manifest.permission.RECORD_AUDIO) == true) r.grant(arrayOf(wanted)) else r.deny() }
             }
         }
         w.addJavascriptInterface(WaterBridge(w, act.lifecycleScope, vm, parts, this).also { bridge = it }, "GrooveNative")
         root.addView(w, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        w.loadUrl("${WATER_HOME}index.html")
+        w.requestFocus()
+        w.loadUrl(address(again))
     }
 
     private fun serve(u: Uri): WebResourceResponse = runCatching {
@@ -214,5 +286,10 @@ class WaterScreen(private val act: ComponentActivity, private val vm: MainViewMo
         if (!r.isSuccessful) return missing().also { r.close() }
         return WebResourceResponse(r.header("Content-Type")?.substringBefore(';') ?: "image/jpeg", null, 200, "OK", head, r.body!!.byteStream())
     }
+    private companion object {
+        /** The first WebView that knows everything the page is written with, or close enough. */
+        const val OLDEST = 105
+    }
+
     private fun missing() = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
 }

@@ -105,6 +105,10 @@ export interface Message {
   clip?: Clip | null;
   jam?: { roomCode: string; title: string } | null;
   groove?: { tracks: ChatTrack[] } | null;
+  /** The message this one answers. */
+  reply?: Quote | null;
+  /** Taken back by whoever wrote it. */
+  deletedAt?: number | null;
   reactions: Record<string, string>;
   createdAt: number;
   updatedAt?: number;
@@ -114,6 +118,13 @@ export interface Message {
   /** Not sent for lack of internet: it goes out by itself. */
   waiting?: boolean;
   clientId?: string | null;
+}
+export interface Quote {
+  id: string;
+  from: string;
+  kind: string;
+  preview: string;
+  artworkUrl?: string | null;
 }
 export interface Clip {
   startMs: number;
@@ -493,7 +504,8 @@ export function mergeConfirmedMessage(peerId: string, confirmed: Message) {
   if (!cur) return;
   const msgs = [...cur.thread.messages.filter((x) => x.id !== confirmed.id && (!confirmed.clientId || x.clientId !== confirmed.clientId)), confirmed];
   const isBox = SONGBOX_KINDS.has(confirmed.kind);
-  const box = isBox && cur.thread.songBox ? [confirmed, ...cur.thread.songBox.filter((x) => x.id !== confirmed.id)].slice(0, MAX_SONGBOX_ITEMS) : cur.thread.songBox;
+  const rest = cur.thread.songBox?.filter((x) => x.id !== confirmed.id);
+  const box = isBox && rest ? [confirmed, ...rest].slice(0, MAX_SONGBOX_ITEMS) : confirmed.deletedAt ? rest : cur.thread.songBox;
   persistThread(peerId, { ...cur.thread, messages: msgs, songBox: box });
 }
 
@@ -593,16 +605,55 @@ export async function bootstrapIfNeeded(): Promise<boolean> {
   }).catch(() => false);
 }
 
-let hasBadgeBaseline = false;
-function notifyDelta(prev: Badges, next: Badges) {
-  const notifyAllowed = hasBadgeBaseline && !document.hasFocus() && 'Notification' in window && Notification.permission === 'granted';
-  hasBadgeBaseline = true;
-  if (notifyAllowed && next.messages > prev.messages) {
-    const diff = next.messages - prev.messages;
-    new Notification('Groove', { body: diff === 1 ? 'You have a new message' : `You have ${diff} new messages`, silent: false });
-  } else if (notifyAllowed && next.notifications > prev.notifications) {
-    const diff = next.notifications - prev.notifications;
-    new Notification('Groove', { body: diff === 1 ? 'New activity in Notifications' : `${diff} new updates in Notifications`, silent: false });
+/** Where a notice leads, in the words of App's 'groove:route'. */
+export function noticeRoute(n: Pick<Notice, 'type' | 'data' | 'fromUserId'>): string {
+  if (n.type === 'steal' && n.data?.publicId) return `public/${n.data.publicId}`;
+  if (n.type.startsWith('bounty')) return 'community?tab=bounties';
+  if (n.type.startsWith('battle')) return 'community?tab=battles';
+  if (n.type === 'blend_group' || n.type === 'blend_joined') return 'blend';
+  if ((n.type === 'blend_request' || n.type === 'blend_accepted') && n.fromUserId) return `chat/${n.fromUserId}`;
+  if (n.type === 'friend_request') return 'friends?tab=requests';
+  return n.fromUserId ? `profile/${n.fromUserId}` : 'friends';
+}
+
+/** Something that just came in: a message, a request. The screens show it where you are (see NewsBanner). */
+export interface News {
+  id: string;
+  name: string;
+  argb?: number;
+  title: string;
+  text: string;
+  route: string;
+  at: number;
+}
+/** The chat you're looking at: its messages are no news. */
+let openChat = '';
+if (typeof window !== 'undefined') addEventListener('groove:chat', (e) => (openChat = (e as CustomEvent<string>).detail || ''));
+const phone = typeof window !== 'undefined' && 'GrooveNative' in window;
+
+function announce(before: CachedState, after: CachedState) {
+  const news: News[] = [];
+  // Nothing is news the first time Groove looks.
+  if (before.conversations)
+    for (const c of after.conversations || []) {
+      const old = before.conversations.find((x) => x.convId === c.convId);
+      if (c.muted || !c.last || c.last.from === activeUserId || c.with.id === openChat || c.unread <= (old?.unread || 0) || c.lastAt <= (old?.lastAt || 0)) continue;
+      const more = c.unread - (old?.unread || 0);
+      news.push({ id: `${c.convId}${c.lastAt}`, name: c.with.username, argb: c.with.avatarColorArgb, title: c.with.username, text: c.request === 'incoming' ? 'wants to send you a message' : more > 1 ? `${more} new messages. ${c.last.preview}` : lastLine(c, activeUserId || ''), route: `chat/${c.with.id}`, at: c.lastAt });
+    }
+  if (before.notifications)
+    for (const n of after.notifications || [])
+      if (!n.readAt && !before.notifications.some((x) => x.id === n.id)) news.push({ id: n.id, name: n.fromName || 'Groove', title: n.title, text: n.body, route: noticeRoute(n), at: n.createdAt });
+  if (!news.length) return;
+  news.sort((a, b) => a.at - b.at);
+  if (phone || document.hasFocus()) return void dispatchEvent(new CustomEvent('groove:news', { detail: news }));
+  if (!('Notification' in window) || Notification.permission === 'denied') return;
+  for (const n of news.slice(-3)) {
+    const note = new Notification(n.title, { body: n.text, tag: n.route });
+    note.onclick = () => {
+      (bridge().window as { show?: () => void }).show?.();
+      dispatchEvent(new CustomEvent('groove:route', { detail: n.route }));
+    };
   }
 }
 
@@ -613,7 +664,7 @@ export async function syncNow(includePresence = true): Promise<Badges | null> {
     if (await bootstrapIfNeeded()) return state.badges;
   }
   return dedupe(`sync:${activeUserId}`, async () => {
-    const prev = state.badges;
+    const prev = state;
     const s = state.sync;
     const q = new URLSearchParams({
       sync: '1',
@@ -650,7 +701,7 @@ export async function syncNow(includePresence = true): Promise<Badges | null> {
       hooksTasteAt: env.hookTaste ? now : cur.hooksTasteAt,
     }));
     if (env.presence) applyPresence(env.presence);
-    notifyDelta(prev, nextBadges);
+    announce(prev, state);
     return nextBadges;
   }).catch(() => null);
 }
@@ -722,13 +773,17 @@ export const social = {
     });
   },
   friendAction: async (action: string, userId: string, extra: Record<string, unknown> = {}) => {
-    const r = await post<{ ok: boolean; relation: Relation }>('/api/friends', { action, userId, ...extra });
+    const r = await post<{ ok: boolean; relation: Relation; user?: Person }>('/api/friends', { action, userId, ...extra });
     profileMem.delete(userId);
     updateState((cur) => {
       if (!cur.friends) return cur;
       const f = cur.friends;
       let next = f;
-      if (action === 'accept') {
+      const who = r.user || f.incoming.find((x) => x.id === userId);
+      if (action === 'request' && who) {
+        if (r.relation === 'outgoing' && !f.outgoing.some((x) => x.id === userId)) next = { ...f, outgoing: [{ ...who, at: Date.now() }, ...f.outgoing] };
+        else if (r.relation === 'friends') next = { ...f, incoming: f.incoming.filter((x) => x.id !== userId), friends: f.friends.some((x) => x.id === userId) ? f.friends : [...f.friends, { ...who, since: Date.now(), online: false, nowPlaying: null }] };
+      } else if (action === 'accept') {
         const inc = f.incoming.find((x) => x.id === userId);
         next = {
           ...f,
@@ -848,18 +903,24 @@ export const social = {
   },
   send: (
     to: string,
-    content: { kind: Message['kind']; text?: string; note?: string; track?: ChatTrack; playlist?: { name: string; description?: string | null; artworkUrl?: string | null; tracks: ChatTrack[] } },
+    content: { kind: Message['kind']; text?: string; note?: string; replyTo?: string; track?: ChatTrack; playlist?: { name: string; description?: string | null; artworkUrl?: string | null; tracks: ChatTrack[] } },
     clientId?: string
   ) => sendWithOutbox(to, content, clientId),
   sendClip: (to: string, t: Track, clip: Clip, note = '', clientId?: string) => sendWithOutbox(to, { kind: 'clip', track: asChatTrack(t), clip, note }, clientId),
   sendJamInvite: (to: string, roomCode: string, title = '', clientId?: string) => sendWithOutbox(to, { kind: 'jam_invite', jam: { roomCode, title } }, clientId),
   sendGroovePick: (to: string, text: string, tracks: ChatTrack[], clientId?: string) => sendWithOutbox(to, { kind: 'groove_pick', text, tracks }, clientId),
-  sendSong: (to: string, t: Track, note = '', clientId?: string) => social.send(to, { kind: 'song', track: asChatTrack(t), note }, clientId),
+  sendSong: (to: string, t: Track, note = '', clientId?: string, replyTo?: string) => social.send(to, { kind: 'song', track: asChatTrack(t), note, ...(replyTo ? { replyTo } : {}) }, clientId),
   sendPlaylist: (to: string, p: Playlist, note = '', clientId?: string) =>
     social.send(to, { kind: 'playlist', note, playlist: { name: p.name, description: p.description, artworkUrl: p.artworkUrl, tracks: p.tracks.filter((t) => t.sourceType === 'STREAM').map(asChatTrack) } }, clientId),
   blendAnswer: (messageId: string, accept: boolean) => post<{ message?: Message }>('/api/messages', { action: accept ? 'blend_accept' : 'blend_decline', messageId }),
   markRead: (withId: string) => post('/api/messages', { action: 'read', with: withId }),
   react: (messageId: string, emoji: string) => post('/api/messages', { action: 'react', messageId, emoji }),
+  /** Takes back one of your own, for both of you. */
+  unsend: async (withId: string, messageId: string) => {
+    const r = await post<{ message: Message }>('/api/messages', { action: 'delete', messageId });
+    if (r.message) mergeConfirmedMessage(withId, r.message);
+    return r.message;
+  },
   mute: async (withId: string, muted: boolean) => {
     const r = await post('/api/messages', { action: 'mute', with: withId, muted });
     updateState((cur) => ({ ...cur, conversations: cur.conversations?.map((c) => (c.with.id === withId ? { ...c, muted } : c)) || null }));
@@ -1050,15 +1111,16 @@ export const useThreadCache = (withId: string): Thread | null =>
     () => getCachedThread(withId)?.thread || null
   );
 
+/** What someone is called, if this device has talked to them. */
+export const nameOf = (id?: string): string => (id && (state.conversations?.find((c) => c.with.id === id)?.with.username || state.friends?.friends.find((f) => f.id === id)?.username)) || '';
+
 export async function refreshBadges() {
   const b = await syncNow(true);
   if (b) return;
   try {
-    const prev = state.badges;
     const r = await get<{ messages: number; notifications: number }>('/api/messages?unread=1');
     const next = { messages: r.messages || 0, notifications: r.notifications || 0 };
     updateState((cur) => ({ ...cur, badges: next }));
-    notifyDelta(prev, next);
   } catch {
     /* offline */
   }

@@ -20,6 +20,7 @@ test('release: Windows, Android, server and website carry the same version', asy
   assert.equal(Number(one(gradle, /versionCode = (\d+)/)), RELEASE.code);
   assert.equal(site.version, RELEASE.name);
   assert.equal(site.versionCode, RELEASE.code);
+  assert.equal(site.oldest, RELEASE.oldest);
   assert.equal(site.windows.sha256, RELEASE.windows.sha256);
   assert.equal(site.android.sha256, RELEASE.android.sha256);
   assert.ok(RELEASE.oldest <= RELEASE.code, 'nobody can be asked for a version that does not exist');

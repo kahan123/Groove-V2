@@ -257,11 +257,21 @@ function createWindow() {
   mainWindow.on('focus', () => cloud?.pullIfStale());
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) {
-    mainWindow.loadURL(devUrl);
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-  }
+  const load = (again = false, plain = false) => {
+    if (devUrl) return void mainWindow?.loadURL(devUrl);
+    void mainWindow?.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { ...(again ? { hash: 'back' } : {}), ...(plain ? { query: { plain: '1' } } : {}) });
+  };
+  load();
+
+  // The page fell over (most often the graphics driver): instead of a black window it opens again where it was,
+  // the second time without moving water. After that it's left alone, so it can't go round in circles.
+  let falls: number[] = [];
+  mainWindow.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || isQuitting || isSmokeTest) return;
+    writeCrashLog(`window:${d.reason}`, `exit code ${d.exitCode}`);
+    falls = [...falls.filter((t) => Date.now() - t < 5 * 60_000), Date.now()];
+    if (falls.length <= 3) setTimeout(() => load(true, falls.length > 1), 600);
+  });
 }
 
 function updateTrayMenu() {
@@ -366,6 +376,12 @@ function registerIpc() {
       isQuitting = true;
       app.quit();
     }
+  });
+  answer('win:show', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
   });
   answer('win:isMaximized', () => mainWindow?.isMaximized() ?? false);
   answer('win:openExternal', async (event, rawUrl: string) => {

@@ -11,7 +11,7 @@ import { Title } from './pages';
 import { Btn, Field, PlayDrop, Progress, Segmented, Slider, Spinner } from './parts';
 import { Card } from './card';
 import { CoverCard } from './rows';
-import { stage, standing, useScene } from './world';
+import { setPlain, stage, standing, usePlain, useScene } from './world';
 
 /** Inside the Android app, some settings are the phone's own. */
 const phone = 'GrooveNative' in window;
@@ -93,6 +93,7 @@ export function SettingsPage() {
     bridge().music.getCacheStats().then(setCache).catch(() => {});
   }, []);
   const theme = themeOf(s.themePack);
+  const plain = usePlain();
   const q = QUALITY.find((x) => x.v === s.qualityPreference) || QUALITY[0];
   return (
     <div className="mx-auto max-w-[1180px]">
@@ -103,6 +104,7 @@ export function SettingsPage() {
             <span className="text-[16.5px] font-semibold">Theme</span>
             <Segmented value={theme} onChange={(v) => void bridge().vault.updateSettings({ themePack: (v === 'dark' ? 'MONOCHROME_INK' : 'DYNAMIC_ALBUM') as StudioThemePack }).then(e.setVault)} options={[{ value: 'dark', label: 'Night' }, { value: 'light', label: 'Daylight' }]} />
           </div>
+          <SwitchRow title="Moving water" note={phone ? 'Off shows the covers as still pictures. Easier on older phones and on the battery.' : 'Off shows the covers as still pictures. Easier on older computers.'} checked={!plain} onChange={(v) => setPlain(!v)} />
           </Group>
           <Group title="Playing">
           <div className="line flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 py-3">
@@ -179,7 +181,8 @@ export function SettingsPage() {
               }
             }}
           />
-          {tour && <Act label="See what’s new" onClick={tour.showWhatsNew} />}
+          <Act label={phone ? 'What your fingers can do' : 'Keys and shortcuts'} onClick={() => void dispatchEvent(new CustomEvent('groove:route', { detail: 'shortcuts' }))} />
+          {tour?.showWhatsNew && <Act label="See what’s new" onClick={tour.showWhatsNew} />}
           {tour && <Act label="Show me around" onClick={tour.startTour} />}
           </Group>
       </div>

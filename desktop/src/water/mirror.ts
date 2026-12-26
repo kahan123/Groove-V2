@@ -118,13 +118,17 @@ export interface Standing {
   id: string;
   url: string | null;
 }
-const LAYERS = 16;
-const SIDE = 512;
+/** Phones with little memory keep fewer and smaller covers ready. */
+const small = ((navigator as { deviceMemory?: number }).deviceMemory || 8) <= 3;
+const LAYERS = small ? 12 : 16;
+const SIDE = small ? 384 : 512;
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export class Mirror {
   private readonly gl: WebGL2RenderingContext | null;
+  /** This device can draw it. */
+  readonly ok: boolean = false;
   private light: { p: WebGLProgram; f: WebGLFramebuffer; t: WebGLUniformLocation | null } | null = null;
   private passes: { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }[] = [];
   private pond: { f: WebGLFramebuffer; t: WebGLTexture; w: number; h: number } | null = null;
@@ -171,8 +175,9 @@ export class Mirror {
   private aim = [0, 0.5, 0];
   private zoom = 1.6;
 
-  constructor(readonly el: HTMLCanvasElement, private readonly load: (url: string) => Promise<string>) {
-    const gl = (this.gl = el.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }));
+  /** With `on` false it never touches the graphics: that alone can bring some phones down. */
+  constructor(readonly el: HTMLCanvasElement, private readonly load: (url: string) => Promise<string>, on = true) {
+    const gl = (this.gl = !on ? null : el.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }));
     if (!gl) return;
     const make = (frag: string) => {
       const p = gl.createProgram()!;
@@ -193,6 +198,8 @@ export class Mirror {
       return { p, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) };
     });
     const l = make(GLINT);
+    if (![...this.passes.map((x) => x.p), l].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS))) return;
+    this.ok = true;
     gl.activeTexture(gl.TEXTURE2);
     const tile = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tile);
@@ -214,7 +221,8 @@ export class Mirror {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, SIDE, SIDE, LAYERS);
+    // As many sizes as it halves into; one more and the whole texture stays black.
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(SIDE)) + 1, gl.RGBA8, SIDE, SIDE, LAYERS);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -280,6 +288,11 @@ export class Mirror {
     for (const s of [this.pos, this.near, this.sing, this.low, this.high, this.deep, this.dawn, this.hush]) if (Math.abs(s.to - s.x) > 0.0015 || Math.abs(s.v) > 0.004) return true;
     for (const s of this.tints) if (Math.abs(s.to - s.x) > 0.004) return true;
     return this.arriving;
+  }
+  /** The covers still move along when they're ordinary pictures (see PlainWater). */
+  glide(dt: number): boolean {
+    this.pos.step(dt);
+    return Math.abs(this.pos.to - this.pos.x) > 0.0015 || Math.abs(this.pos.v) > 0.004;
   }
   /** Lets time pass without drawing. */
   step(dt: number) {
@@ -380,7 +393,7 @@ export class Mirror {
 
   frame(dt: number, sound: { level: number; hit: number; bass: number; life: number }, lyric: { text: string; k: number } | null, late = false) {
     const gl = this.gl;
-    if (!gl) return;
+    if (!gl || !this.ok) return;
     this.t += (dt / 1000) * this.flow;
     this.hush.step(dt);
     const near = this.pose === 'near' || this.pose === 'words';

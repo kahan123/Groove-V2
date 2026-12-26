@@ -104,6 +104,8 @@ export function useEngine() {
   const [accountsStatus, setAccountsStatus] = useState<ConnectedAccountsStatus | null>(null);
   const [maximized, setMaximized] = useState(false);
   const [mandatoryUpdate, setMandatoryUpdate] = useState<AppUpdateInfo | null>(null);
+  /** A newer Groove you may take or leave (see Notes). */
+  const [newer, setNewer] = useState<AppUpdateInfo | null>(null);
   const [pendingImport, setPendingImport] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
@@ -273,7 +275,7 @@ export function useEngine() {
     bridge()
       .cloud.checkVersion()
       .then((info) => {
-        if (info.updateRequired && info.mandatory) setMandatoryUpdate(info);
+        if (info.updateRequired) (info.mandatory ? setMandatoryUpdate : setNewer)(info);
       })
       .catch(() => {});
 
@@ -472,18 +474,20 @@ export function useEngine() {
         .then((r) => r && still() && setCommunityLyricsOffset({ trackId: target.id, ...r }))
         .catch(() => {});
     }
-    // In a Jam the room's queue is everyone's: nothing is added to it by itself.
-    if (v?.settings.autoRadioEnabled && !jamRef.current && target.sourceType === 'STREAM' && ahead <= 1 && repeatRef.current === 'OFF') {
+    // In a Jam the queue is everyone's: only when it has run out does the host's app add two similar songs, so the
+    // room doesn't fall silent and anyone's own song still comes soon.
+    const together = !!jamRef.current;
+    if (v?.settings.autoRadioEnabled && (!together || jamRef.current!.isHost) && target.sourceType === 'STREAM' && ahead <= (together ? 0 : 1) && repeatRef.current === 'OFF') {
       const seedCall = v.settings.smartQueueEnabled
         ? bridge().music.getSmartRadio(target.id, target.artist)
         : bridge().music.getRadioNext(target.id);
       seedCall
         .then((radio) => {
-          if (!radio.length || !still() || jamRef.current) return;
+          if (!radio.length || !still() || (jamRef.current && !jamRef.current.isHost)) return;
           const disliked = new Set((vaultRef.current?.dislikedTracks || []).map((d) => d.id));
           setQueue((prev) => {
             const ids = new Set(prev.map((p) => p.id));
-            const fresh = radio.filter((r) => !ids.has(r.id) && !disliked.has(r.id));
+            const fresh = radio.filter((r) => !ids.has(r.id) && !disliked.has(r.id)).slice(0, together ? 2 : undefined);
             if (!fresh.length) return prev;
             setQueueSources((s) => {
               const map = { ...s };
@@ -777,6 +781,8 @@ export function useEngine() {
     (deck: 'A' | 'B') => {
       if (deck !== activeDeckRef.current) return;
       void commitPlayDuration(currentTrack, true);
+      // In someone else's room their next song is on its way; it starts here by itself.
+      if (jamRef.current && !jamRef.current.isHost) return;
       if (sleepChoice === 'end') {
         setSleepChoice(null);
         setSleepEndAt(null);
@@ -1372,6 +1378,9 @@ export function useEngine() {
         return;
       }
       if (!audio || starting || audio.seeking || audio.readyState < 2) return;
+      // The song is over here and nearly over there: pressing play again would start it from the top.
+      const end = Math.min(target.durationMs || Infinity, (audio.duration || Infinity) * 1000);
+      if (room.isPlaying && audio.paused && roomPosition(room) >= end - 900) return;
       if (room.isPlaying && audio.paused && !pausingRef.current) {
         audio.currentTime = roomPosition(room) / 1000;
         dspRef.current.fadeTransport(1, 60);
@@ -1501,11 +1510,11 @@ export function useEngine() {
     [currentIndex, notify, play, queue.length]
   );
   const addToQueue = useCallback(
-    (tr: Track) => {
+    (tr: Track, quiet = false) => {
       if (!queue.length) return void play(tr, [tr]);
       setQueue((p) => [...p, tr]);
       setQueueSources((s) => ({ ...s, [tr.id]: 'USER' }));
-      notify(`Added to queue: ${tr.title}`);
+      if (!quiet) notify('Added to your queue');
     },
     [notify, play, queue.length]
   );
@@ -1929,6 +1938,7 @@ export function useEngine() {
     setAccountsStatus,
     maximized,
     mandatoryUpdate,
+    newer,
     setMandatoryUpdate,
     pendingImport,
     setPendingImport,

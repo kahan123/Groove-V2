@@ -60,6 +60,9 @@ class SongAnalysis(
 object SongEar {
     const val SR = 22050
     private const val HOP = 441
+    private const val N = 1024
+    private const val KEY_N = 4096
+    private const val KEY_STEP = 16_384
     private const val FPS = SR.toDouble() / HOP
     private val MAJOR = doubleArrayOf(6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
     private val MINOR = doubleArrayOf(6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
@@ -106,31 +109,80 @@ object SongEar {
 
     private fun hann(n: Int) = FloatArray(n) { (0.5 - 0.5 * cos(2 * PI * it / n)).toFloat() }
 
-    fun analyze(x: FloatArray, length: Int = x.size): SongAnalysis? {
-        val n = 1024
-        val frames = (length - n) / HOP
-        if (frames < 500) return null // under ten seconds
-        val fft = Fft(n)
-        val win = hann(n)
-        val re = FloatArray(n)
-        val im = FloatArray(n)
-        val edges = IntArray(25) { b -> max(b + 1, (40 * (10000.0 / 40).pow(b / 24.0) * n / SR).roundToInt()) }
-        val prev = FloatArray(24)
-        val onset = FloatArray(frames)
-        val lowOnset = FloatArray(frames)
-        val low = FloatArray(frames)
-        val mid = FloatArray(frames)
-        val rms = FloatArray(frames)
-        for (f in 0 until frames) {
-            val at = f * HOP
+    fun analyze(x: FloatArray): SongAnalysis? = Listener().run {
+        for (v in x) hear(v)
+        done()
+    }
+
+    /** A list of numbers that grows. */
+    private class Numbers {
+        var a = FloatArray(16_384)
+        var n = 0
+        fun add(v: Float) {
+            if (n == a.size) a = a.copyOf(n * 2)
+            a[n++] = v
+        }
+    }
+
+    /**
+     * Hears a song as it goes by, one sample at a time, and keeps only what it needs to know. Holding on to the
+     * whole song took up to 70 MB, more than some phones give an app.
+     */
+    class Listener {
+        private val fft = Fft(N)
+        private val win = hann(N)
+        private val re = FloatArray(N)
+        private val im = FloatArray(N)
+        private val edges = IntArray(25) { b -> max(b + 1, (40 * (10000.0 / 40).pow(b / 24.0) * N / SR).roundToInt()) }
+        private val prev = FloatArray(24)
+        private val onset = Numbers()
+        private val lowOnset = Numbers()
+        private val low = Numbers()
+        private val mid = Numbers()
+        private val rms = Numbers()
+        private val ring = FloatArray(8192)
+        private var heard = 0
+        private var due = N
+
+        private val keyFft = Fft(KEY_N)
+        private val keyWin = hann(KEY_N)
+        private val kr = FloatArray(KEY_N)
+        private val ki = FloatArray(KEY_N)
+        private val firstBin = ceil(65.0 * KEY_N / SR).toInt()
+        private val lastBin = (2100.0 * KEY_N / SR).toInt()
+        private val note = IntArray(lastBin + 1)
+        private val weight = FloatArray(lastBin + 1)
+        /** Which notes sounded, every three quarters of a second. */
+        private val chords = ArrayList<FloatArray>()
+
+        init {
+            for (k in firstBin..lastBin) {
+                val exact = 69 + 12 * log2(k.toDouble() * SR / KEY_N / 440)
+                val near = exact.roundToInt()
+                note[k] = Math.floorMod(near, 12)
+                weight[k] = max(0.0, 1 - abs(exact - near) * 2.2).toFloat()
+            }
+        }
+
+        fun hear(v: Float) {
+            ring[heard and 8191] = v
+            heard++
+            if (heard == due) {
+                due += HOP
+                frame()
+            }
+            if (heard % KEY_STEP == 0) chord()
+        }
+
+        private fun frame() {
             var e = 0f
-            for (i in 0 until n) {
-                val s = x[at + i]
+            for (i in 0 until N) {
+                val s = ring[(heard - N + i) and 8191]
                 e += s * s
                 re[i] = s * win[i]
                 im[i] = 0f
             }
-            rms[f] = sqrt(e / n)
+            rms.add(sqrt(e / N))
             fft.run(re, im)
             var l = 0f
             var m = 0f
@@ -145,18 +197,42 @@ object SongEar {
                 if (b < 7) l += mag else if (b < 16) m += mag
                 val lg = ln(1f + 80f * mag)
                 val d = lg - prev[b]
-                if (f > 0 && d > 0) {
+                if (rms.n > 1 && d > 0) {
                     flux += d
                     if (b < 6) lf += d
                 }
                 prev[b] = lg
             }
-            low[f] = l / 7
-            mid[f] = m / 9
-            onset[f] = flux
-            lowOnset[f] = lf
+            low.add(l / 7)
+            mid.add(m / 9)
+            onset.add(flux)
+            lowOnset.add(lf)
         }
 
+        private fun chord() {
+            for (i in 0 until KEY_N) {
+                kr[i] = ring[(heard - KEY_N + i) and 8191] * keyWin[i]
+                ki[i] = 0f
+            }
+            keyFft.run(kr, ki)
+            val c = FloatArray(12)
+            var sum = 0f
+            for (k in firstBin..lastBin) {
+                val p = sqrt(kr[k] * kr[k] + ki[k] * ki[k]) * weight[k]
+                c[note[k]] += p
+                sum += p
+            }
+            if (sum > 0f) for (i in 0 until 12) c[i] /= sum
+            chords.add(c)
+        }
+
+        /** The song is over: what was it? Null when it was too short to say. */
+        fun done(): SongAnalysis? = conclude(rms.n - 1, heard, onset.a, lowOnset.a, low.a, mid.a, rms.a.copyOf(max(1, rms.n - 1)), chords)
+    }
+
+    private fun conclude(frames: Int, length: Int, onset: FloatArray, lowOnset: FloatArray, low: FloatArray, mid: FloatArray, rms: FloatArray, chords: List<FloatArray>): SongAnalysis? {
+        if (frames < 500) return null // under ten seconds
+        val n = N
         // Where the sound is.
         val sorted = rms.copyOf().also { it.sort() }
         val body = max(1e-6f, sorted[(frames * 0.75).toInt()])
@@ -266,7 +342,7 @@ object SongEar {
                 }
             }
         }
-        fun at(a: FloatArray, i: Int) = if (i in a.indices) a[i] else 0f
+        fun at(a: FloatArray, i: Int) = if (i in 0 until frames) a[i] else 0f
         fun hit(f: Int): Float {
             var v = 0f
             for (d in -2..2) v = max(v, at(low, f + d + 2) * 1.6f + at(mid, f + d + 2) * 0.8f - at(low, f + d - 3) * 1.6f - at(mid, f + d - 3) * 0.8f)
@@ -338,49 +414,16 @@ object SongEar {
             beatConfidence = confidence,
             beatsMs = beatsMs,
             downbeat = downbeat,
-            key = key(x, length, s0 * HOP, s1 * HOP),
+            key = key(chords.filterIndexed { i, _ -> (i + 1) * KEY_STEP - KEY_N in s0 * HOP..max(s0 * HOP + 1, s1 * HOP) }),
             soundStartMs = s0 * HOP * 1000.0 / SR,
             soundEndMs = (s1 * HOP + n) * 1000.0 / SR,
             bodyEndMs = bodyEnd * HOP * 1000.0 / SR,
         )
     }
 
-    private fun key(x: FloatArray, length: Int, from: Int, until: Int): Int {
-        val n = 4096
-        val fft = Fft(n)
-        val win = hann(n)
-        val re = FloatArray(n)
-        val im = FloatArray(n)
+    private fun key(chords: List<FloatArray>): Int {
         val chroma = DoubleArray(12)
-        val to = min(length - n, until)
-        val hops = ((to - from) / n).coerceIn(1, 300)
-        // Which note each bin belongs to, and how squarely.
-        val first = ceil(65.0 * n / SR).toInt()
-        val last = (2100.0 * n / SR).toInt()
-        val note = IntArray(last + 1)
-        val weight = FloatArray(last + 1)
-        for (k in first..last) {
-            val exact = 69 + 12 * log2(k.toDouble() * SR / n / 440)
-            val near = exact.roundToInt()
-            note[k] = Math.floorMod(near, 12)
-            weight[k] = max(0.0, 1 - abs(exact - near) * 2.2).toFloat()
-        }
-        for (h in 0 until hops) {
-            val a = from + ((to - from).toLong() * h / hops).toInt()
-            for (i in 0 until n) {
-                re[i] = (if (a + i in 0 until length) x[a + i] else 0f) * win[i]
-                im[i] = 0f
-            }
-            fft.run(re, im)
-            val c = DoubleArray(12)
-            var sum = 0.0
-            for (k in first..last) {
-                val p = sqrt(re[k] * re[k] + im[k] * im[k]) * weight[k]
-                c[note[k]] += p.toDouble()
-                sum += p
-            }
-            if (sum > 0) for (i in 0 until 12) chroma[i] += c[i] / sum
-        }
+        for (c in chords) for (i in 0 until 12) chroma[i] += c[i].toDouble()
         val mc = chroma.average()
         fun fit(profile: DoubleArray, r: Int): Double {
             val mp = profile.average()
@@ -495,12 +538,13 @@ class SongMaps @Inject constructor(
             val raw = File(context.cacheDir, "map_${file.name}.tmp")
             try {
                 val uri = item.localConfiguration?.uri ?: Uri.parse("groove://track/$id")
-                val pcm = if (uri.scheme == "content" || uri.scheme == "file") decode { it.setDataSource(context, uri, null) }
+                val ear = SongEar.Listener()
+                if (uri.scheme == "content" || uri.scheme == "file") decode(ear) { it.setDataSource(context, uri, null) }
                 else {
                     fetch(uri, "track_$id", raw)
-                    decode { it.setDataSource(raw.absolutePath) }
+                    decode(ear) { it.setDataSource(raw.absolutePath) }
                 }
-                SongEar.analyze(pcm.first, pcm.second)?.also { write(file, it) }
+                ear.done()?.also { write(file, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
@@ -530,8 +574,8 @@ class SongMaps @Inject constructor(
         }
     }
 
-    /** The whole song as mono at 22.05 kHz, and how much of the array is filled. */
-    private suspend fun decode(open: (MediaExtractor) -> Unit): Pair<FloatArray, Int> {
+    /** Plays the whole song to [ear], fast and silently, as mono at 22.05 kHz. */
+    private suspend fun decode(ear: SongEar.Listener, open: (MediaExtractor) -> Unit) {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -547,8 +591,7 @@ class SongMaps @Inject constructor(
             var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             var float = false
-            var out = FloatArray(((if (length > 0) length else 300_000_000L) / 1_000_000.0 * SongEar.SR).toInt() + SongEar.SR * 4)
-            var filled = 0
+            var given = 0L
             var sum = 0f
             var count = 0
             var phase = 0.0
@@ -593,8 +636,8 @@ class SongMaps @Inject constructor(
                             phase += step
                             if (phase >= 1.0) {
                                 phase -= 1.0
-                                if (filled == out.size) out = out.copyOf(out.size + SongEar.SR * 60)
-                                out[filled++] = sum / count
+                                ear.hear(sum / count)
+                                if (++given > 14L * 60 * SongEar.SR) error("Too long to mix")
                                 sum = 0f
                                 count = 0
                             }
@@ -604,7 +647,6 @@ class SongMaps @Inject constructor(
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                 }
             }
-            return out to filled
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }

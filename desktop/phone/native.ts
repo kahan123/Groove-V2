@@ -6,6 +6,7 @@
 import type { LyricsData, Playlist, Track, UserSettings, VaultState } from '../electron/types';
 import { createEmptyVault } from '../electron/vaultModel';
 import { reportCrash } from '../src/engine/crash';
+import { nameOf, syncNow } from '../src/engine/social';
 
 interface Native {
   call(id: number, name: string, args: string): void;
@@ -61,7 +62,7 @@ export const says = {
   video: false,
   saving: null as { done: number; total: number; title?: string } | null,
 };
-type Topic = 'importStep' | 'vault' | 'queue' | 'player' | 'lyrics' | 'jam' | 'video' | 'saving' | 'notice' | 'import' | 'route' | 'newAccount' | 'update' | 'accounts' | 'importing' | 'snippet' | 'chat';
+type Topic = 'importStep' | 'vault' | 'queue' | 'player' | 'lyrics' | 'jam' | 'video' | 'saving' | 'notice' | 'import' | 'route' | 'newAccount' | 'update' | 'accounts' | 'importing' | 'snippet' | 'chat' | 'oops' | 'news';
 const ears = new Map<Topic, Set<(v: any) => void>>();
 export function hear(topic: Topic, f: (v: any) => void): () => void {
   let s = ears.get(topic);
@@ -140,7 +141,7 @@ const never = () => () => {};
 const art = (u: string) => (u.startsWith('http') && !u.startsWith(location.origin) ? `${location.origin}/art?u=${encodeURIComponent(u)}` : u);
 let chats = 0;
 const bridge: Record<string, Record<string, (...a: any[]) => any>> = {
-  window: { getPendingDeepLink: async () => null, onDeepLink: never, onMediaKey: never, onWindowState: never, isMaximized: async () => false, openExternal: (u: string) => ask('openLink', u), close: async () => {}, reportError: async () => {} },
+  window: { getPendingDeepLink: async () => null, onDeepLink: never, onMediaKey: never, onWindowState: never, isMaximized: async () => false, openExternal: (u: string) => ask('openLink', u), close: async () => {}, reportError: async () => {}, drawing: (safe: boolean) => void ask('drawing', safe).catch(() => {}), plain: (on: boolean) => ask('plain', on), alerts: () => ask('alerts'), allowAlerts: () => ask('allowAlerts'), keys: () => void ask('keys').catch(() => {}) },
   vault: {
     getState: async () => snapshot(),
     toggleLike: (t: Track) => after(ask('like', song(t))),
@@ -280,13 +281,17 @@ const bridge: Record<string, Record<string, (...a: any[]) => any>> = {
 );
 
 // ------------------------------------------------------------------ the phone around the page
+// Some phones claim to have a mouse. What only a mouse can reach stays away here.
+document.documentElement.classList.add('phone');
 let typing = false;
 Object.assign(window, {
   grooveEdges: (top: number, bottom: number, keys: boolean) => {
     const s = document.documentElement;
     s.style.setProperty('--sat', `${top}px`);
     s.style.setProperty('--sab', `${bottom}px`);
-    if (keys !== typing) s.classList.toggle('typing', (typing = keys));
+    if (keys === typing) return;
+    s.classList.toggle('typing', (typing = keys));
+    dispatchEvent(new CustomEvent('groove:keys', { detail: keys }));
   },
 });
 // If the app itself stopped last time, say so once the account is there to say it with.
@@ -295,8 +300,15 @@ const stop = hear('vault', () => {
   stop();
   setTimeout(() => void ask<string | null>('lastCrash').then((c) => c && reportCrash('the app itself', c.split('\n')[0], c)).catch(() => {}), 4000);
 });
+// Something went wrong behind the page and Groove carried on: the team still hears about it.
+hear('oops', (c: string) => reportCrash('behind the page', c.split('\n')[0], c));
 // Which chat is open, so its messages don't also arrive as notifications.
-addEventListener('groove:chat', (e) => void ask('inChat', (e as CustomEvent<string>).detail || '').catch(() => {}));
+addEventListener('groove:chat', (e) => void ask('inChat', (e as CustomEvent<string>).detail || '', nameOf((e as CustomEvent<string>).detail)).catch(() => {}));
+// A message came in while Groove is open: it's fetched at once, and the chat you're in shows it.
+hear('news', () => {
+  dispatchEvent(new CustomEvent('groove:arrived'));
+  void syncNow(true);
+});
 // Copy and paste go through the app: a page may not touch the clipboard by itself here.
 try {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t: string) => ask('copy', t), readText: async () => (await ask('paste')) || '' } });

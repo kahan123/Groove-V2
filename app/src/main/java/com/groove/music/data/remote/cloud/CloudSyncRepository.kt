@@ -63,7 +63,7 @@ class CloudSyncRepository @Inject constructor(
     private val preferencesDataStore: UserPreferencesDataStore,
     private val json: Json,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.groove.music.Guard.handler)
     private val syncMutex = Mutex()
     private val outboxMutex = Mutex()
 

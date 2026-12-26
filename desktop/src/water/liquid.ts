@@ -32,9 +32,12 @@ export class Sea {
   private was = NaN;
   private dpr = 1;
   private empty = true;
+  /** This device can draw it. */
+  readonly ok: boolean = false;
 
-  constructor(readonly el: HTMLCanvasElement) {
-    const gl = (this.gl = el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false }));
+  /** With `on` false it never touches the graphics: that alone can bring some phones down. */
+  constructor(readonly el: HTMLCanvasElement, on = true) {
+    const gl = (this.gl = !on ? null : el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false }));
     if (!gl) return;
     const p = gl.createProgram()!;
     for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
@@ -46,6 +49,8 @@ export class Sea {
     }
     gl.bindAttribLocation(p, 0, 'p');
     gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return;
+    this.ok = true;
     gl.useProgram(p);
     for (const n of NAMES) this.u[n] = gl.getUniformLocation(p, n);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -75,10 +80,16 @@ export class Sea {
     return this.dockIs;
   }
 
+  /** The next picture is drawn whether or not something changed. */
+  again() {
+    this.was = NaN;
+    this.dockAt = -1;
+  }
+
   /** Draws if something has changed. `flow` is how freely the shapes ripple: 0 leaves them still. */
   frame(dt: number, sound: Sound, flow = 1): void {
     const gl = this.gl;
-    if (!gl) return;
+    if (!gl || !this.ok) return;
     this.t += (dt / 1000) * flow;
     if (!this.pools.size) {
       if (!this.empty) gl.clear(gl.COLOR_BUFFER_BIT);

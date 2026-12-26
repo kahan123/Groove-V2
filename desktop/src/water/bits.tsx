@@ -102,14 +102,15 @@ export interface MenuEntry {
   danger?: boolean;
 }
 type At = { clientX: number; clientY: number } | DOMRect;
-const MenuCtx = createContext<(e: At, entries: MenuEntry[]) => void>(() => {});
+type Head = React.ReactNode | ((close: () => void) => React.ReactNode);
+const MenuCtx = createContext<(e: At, entries: MenuEntry[], head?: Head) => void>(() => {});
 export const useMenu = () => useContext(MenuCtx);
 /** A menu grows out of what you tapped. On a phone it comes up from the bottom. */
 export function MenuHost({ children }: { children: React.ReactNode }) {
-  const [m, setM] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
+  const [m, setM] = useState<{ x: number; y: number; entries: MenuEntry[]; head?: Head } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number; ox: string } | null>(null);
-  const open = useCallback((e: At, entries: MenuEntry[]) => setM({ x: 'clientX' in e ? e.clientX : e.right, y: 'clientY' in e ? e.clientY : e.bottom + 4, entries }), []);
+  const open = useCallback((e: At, entries: MenuEntry[], head?: Head) => setM({ head, x: 'clientX' in e ? e.clientX : e.right, y: 'clientY' in e ? e.clientY : e.bottom + 4, entries }), []);
   const sheet = window.innerWidth < 860;
   useLayoutEffect(() => {
     if (!m || !box.current) return setPos(null);
@@ -154,17 +155,19 @@ export function MenuHost({ children }: { children: React.ReactNode }) {
       {e.label}
     </button>
   ));
+  const head = m && (typeof m.head === 'function' ? m.head(() => setM(null)) : m.head);
   return (
     <MenuCtx.Provider value={open}>
       {children}
       {m && sheet && (
-        <Modal open onClose={() => setM(null)} title="">
-          <div role="menu" className="-mx-2 -mt-4">{items}</div>
+        <Modal open onClose={() => setM(null)} title="" head={head}>
+          <div role="menu" className={head ? '-mx-2' : '-mx-2 -mt-4'}>{items}</div>
         </Modal>
       )}
       {m && !sheet && (
         <div className="fixed inset-0 z-[80]" onMouseDown={() => setM(null)} onContextMenu={(e) => (e.preventDefault(), setM(null))}>
           <div ref={box} role="menu" onMouseDown={(e) => e.stopPropagation()} className="menu-box scroll absolute max-h-[calc(100vh-24px)] min-w-[244px] rounded-[18px] p-1.5" style={{ left: pos?.x ?? m.x, top: pos?.y ?? m.y, visibility: pos ? 'visible' : 'hidden', transformOrigin: pos?.ox }}>
+            {head && <div className="max-w-[300px] px-2 pb-1.5 pt-1.5">{head}</div>}
             {items}
           </div>
         </div>

@@ -1,6 +1,8 @@
 package com.groove.music.data.remote.ai
 
 import com.groove.music.data.remote.cloud.CloudSyncRepository
+import com.groove.music.data.remote.dto.Count
+import com.groove.music.data.remote.dto.Whole
 import com.groove.music.data.remote.lyrics.TranslatedLyricsResult
 import com.groove.music.domain.model.AlbumAudioMatcher
 import com.groove.music.domain.model.SearchFilter
@@ -42,7 +44,7 @@ class GrooveAi @Inject constructor(
 ) {
     @Serializable data class Song(val title: String = "", val artist: String = "", val energy: Double? = null)
     @Serializable data class Described(val title: String = "", val description: String = "", val songs: List<Song> = emptyList())
-    @Serializable data class Tuned(val keep: List<Int> = emptyList(), val add: List<Song> = emptyList(), val note: String = "")
+    @Serializable data class Tuned(val keep: List<Count> = emptyList(), val add: List<Song> = emptyList(), val note: String = "")
     @Serializable data class DjLine(val line: String = "")
     @Serializable data class Match(val title: String = "", val artist: String = "", val confidence: Double = 0.5)
     @Serializable data class Found(val matches: List<Match> = emptyList())
@@ -55,22 +57,22 @@ class GrooveAi @Inject constructor(
     @Serializable data class BlendStory(val why: String = "", val name: String = "", val description: String = "")
     @Serializable data class PlaylistIdea(val name: String = "", val description: String = "", val cover: String = "")
     @Serializable data class QuizQuestion(
-        val song: Int = 0,
+        val song: Count = 0,
         val title: String = "",
         val artist: String = "",
         val start: String = "",
         val options: List<String> = emptyList(),
-        val answer: Int = 0,
+        val answer: Count = 0,
     )
     @Serializable data class Quiz(val questions: List<QuizQuestion> = emptyList(), val madeWithoutAi: Boolean = false)
 
     // ---------------------------------------------------------------- AI credits (daily quota)
     @Serializable data class Quota(
-        val used: Int = 0,
-        val limit: Int = 150,
-        val remaining: Int? = null,
+        val used: Count = 0,
+        val limit: Count = 150,
+        val remaining: Count? = null,
         val unlimited: Boolean = false,
-        val resetsAt: Long = 0L,
+        val resetsAt: Whole = 0L,
     )
 
     private val _quota = kotlinx.coroutines.flow.MutableStateFlow<Quota?>(null)
@@ -107,7 +109,7 @@ class GrooveAi @Inject constructor(
         val artist: String = "",
         val album: String? = null,
         val artworkUrl: String? = null,
-        val durationMs: Long = 0L,
+        val durationMs: Whole = 0L,
     ) {
         fun toTrack() = Track(id = id, title = title, artist = artist, album = album, artworkUrl = artworkUrl, durationMs = durationMs, addedAt = System.currentTimeMillis())
     }
@@ -127,7 +129,7 @@ class GrooveAi @Inject constructor(
         val tracks: List<ChatTrack> = emptyList(),
         val playlist: ChatPlaylist? = null,
         val followups: List<String> = emptyList(),
-        val createdAt: Long = 0L,
+        val createdAt: Whole = 0L,
     )
     @Serializable data class ChatSent(val userMessage: ChatMessage = ChatMessage(), val message: ChatMessage = ChatMessage())
     @Serializable private data class ChatHistory(val messages: List<ChatMessage> = emptyList())

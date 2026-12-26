@@ -92,7 +92,7 @@ class SnippetPlayer @Inject constructor(
     private val _framed = MutableStateFlow<Set<String>>(emptySet())
     val framed: StateFlow<Set<String>> = _framed.asStateFlow()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + com.groove.music.Guard.handler)
     private val slots = arrayOf(Slot(), Slot())
     private var active = slots[0]
     private fun standby() = if (active === slots[0]) slots[1] else slots[0]

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { awake } from '../engine/clock';
-import { onFrame } from '../engine/frame';
+import { frame, onFrame } from '../engine/frame';
 import { useEng } from '../engine/useEngine';
 import { useSingAlong } from '../engine/sing';
 import { Icon } from '../ui/icons';
@@ -9,11 +9,54 @@ import { useRunner } from '../ui/ask';
 import { DislikeBtn, HeartBtn } from '../ui/effects';
 import { cx, splitTitle, useCompact, useMenu } from '../ui/kit';
 import { useNav } from '../ui/nav';
-import { useTrackMenu } from '../ui/tracks';
+import { MenuHead, useSongMenu, useTrackMenu } from '../ui/tracks';
 import { MusicVideo } from '../ui/video';
 import { Btn, IconBtn, Modal, PlayDrop, Waterline } from './parts';
 import { QueueSheet, SleepSheet, WordsSheet } from './panels';
-import { stage, standing, useScene, Wet } from './world';
+import { buzz } from './touch';
+import { stage, standing, usePlain, useScene, Wet } from './world';
+
+/** Hold next or previous and the song winds along under your finger, faster the longer you hold. */
+function Wind({ way, children }: { way: 1 | -1; children: React.ReactNode }) {
+  const e = useEng();
+  const seek = useRef(e.seek);
+  seek.current = e.seek;
+  const run = useRef({ wait: 0, tick: 0, on: false });
+  const stop = () => {
+    clearTimeout(run.current.wait);
+    clearInterval(run.current.tick);
+  };
+  useEffect(() => stop, []);
+  return (
+    <span
+      className="inline-flex"
+      onPointerDown={() => {
+        run.current.on = false;
+        stop();
+        run.current.wait = window.setTimeout(() => {
+          run.current.on = true;
+          buzz(true);
+          let step = 1500;
+          run.current.tick = window.setInterval(() => {
+            step = Math.min(6000, step * 1.12);
+            seek.current(Math.max(0, Math.min((frame.durationMs || 0) - 1500, frame.positionMs + way * step)));
+          }, 170);
+        }, 420);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(ev) => ev.preventDefault()}
+      onClickCapture={(ev) => {
+        // Letting go after winding isn't a press.
+        if (run.current.on) ev.stopPropagation(), ev.preventDefault();
+        run.current.on = false;
+      }}
+    >
+      {children}
+    </span>
+  );
+}
 
 /** Up close. The cover stands on the water in front of you; swipe it along, swipe up for the words, down to step back. With the words up, scroll them and tap a line to go there. */
 export function Player() {
@@ -93,6 +136,25 @@ export function Player() {
   });
 
   const hand = useRef<{ x: number; y: number; t: number; vx: number; vy: number; p: number; way: '' | 'h' | 'v' } | null>(null);
+  const songMenu = useSongMenu();
+  const held = useRef(0);
+  const tap = useRef({ at: 0, x: 0, id: 0 });
+  const [skip, setSkip] = useState<{ id: number; way: 1 | -1 } | null>(null);
+  const [heart, setHeart] = useState<{ id: number; x: number; y: number } | null>(null);
+  /** Twice at a side: ten seconds that way. Twice in the middle: a like. */
+  const twice = (x: number, y: number) => {
+    const k = x / window.innerWidth;
+    buzz();
+    if (k > 0.34 && k < 0.66) {
+      setHeart({ id: Date.now(), x, y });
+      if (!e.likedSet.has(t.id)) void e.like(t);
+      return;
+    }
+    const way = k < 0.5 ? -1 : 1;
+    setSkip({ id: Date.now(), way });
+    e.seek(Math.max(0, Math.min((frame.durationMs || t.durationMs || 0) - 1000, frame.positionMs + way * 10_000)));
+  };
+  useEffect(() => () => (clearTimeout(tap.current.id), clearTimeout(held.current)), []);
   const span = () => Math.min(window.innerWidth * 0.86, window.innerHeight * 0.62);
   const [name, small] = splitTitle(t.title);
   const lyric = (e.lyrics?.syncedLines?.length || 0) > 0;
@@ -112,6 +174,15 @@ export function Player() {
         if ((ev.target as HTMLElement).closest('button,[role=slider],a')) return;
         ev.currentTarget.setPointerCapture(ev.pointerId);
         hand.current = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, vx: 0, vy: 0, p: stage.mirror?.pos.x || 0, way: '' };
+        clearTimeout(held.current);
+        const at = { clientX: ev.clientX, clientY: ev.clientY };
+        if (ev.pointerType !== 'mouse')
+          held.current = window.setTimeout(() => {
+            if (!hand.current || hand.current.way) return;
+            hand.current = null;
+            buzz(true);
+            songMenu(at, t);
+          }, 460);
       }}
       onPointerMove={(ev) => {
         const g = hand.current;
@@ -119,7 +190,7 @@ export function Player() {
         if (!g || !m) return;
         const dx = ev.clientX - g.x;
         const dy = ev.clientY - g.y;
-        if (!g.way && Math.hypot(dx, dy) > 9) g.way = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+        if (!g.way && Math.hypot(dx, dy) > 9) clearTimeout(held.current), (g.way = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v');
         const dt = Math.max(1, ev.timeStamp - g.t);
         g.vx = g.vx * 0.6 + (ev.movementX / dt) * 0.4;
         g.vy = g.vy * 0.6 + (ev.movementY / dt) * 0.4;
@@ -133,6 +204,7 @@ export function Player() {
       onPointerUp={(ev) => {
         const g = hand.current;
         hand.current = null;
+        clearTimeout(held.current);
         if (!g) return;
         const dx = ev.clientX - g.x;
         const dy = ev.clientY - g.y;
@@ -143,10 +215,35 @@ export function Player() {
         } else if (g.way === 'v') {
           if (dy < -60 || g.vy < -0.6) setWords(true);
           else if (dy > 60 || g.vy > 0.6) words ? setWords(false) : nav.closePlayer();
-        } else if (!g.way && ev.clientY < window.innerHeight * 0.62) setWords(!words);
+        } else if (!g.way && ev.clientY < window.innerHeight * 0.62) {
+          // One tap for the words. A second one right after it means something else.
+          if (Date.now() - tap.current.at < 290 && Math.abs(ev.clientX - tap.current.x) < 70) {
+            clearTimeout(tap.current.id);
+            tap.current.at = 0;
+            return twice(ev.clientX, ev.clientY);
+          }
+          tap.current = { at: Date.now(), x: ev.clientX, id: window.setTimeout(() => setWords(!words), 230) };
+        }
       }}
-      onPointerCancel={() => (hand.current = null)}
+      onPointerCancel={() => (clearTimeout(held.current), (hand.current = null))}
+      onContextMenu={(ev) => {
+        ev.preventDefault();
+        if ((ev.nativeEvent as PointerEvent).pointerType !== 'touch' && !(ev.target as HTMLElement).closest('button,[role=slider],[role=dialog]')) songMenu(ev, t);
+      }}
     >
+      {skip && (
+        <span key={skip.id} className={cx('skip-note', skip.way < 0 ? 'back' : 'ahead')} onAnimationEnd={() => setSkip(null)}>
+          <Icon name={skip.way < 0 ? 'chevronLeft' : 'chevronRight'} size={18} />
+          10 seconds
+        </span>
+      )}
+      {heart && (
+        <span key={heart.id} className="heart-drop pointer-events-none fixed z-[6]" style={{ left: heart.x, top: heart.y }} onAnimationEnd={() => setHeart(null)}>
+          <svg width="130" height="130" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+            <path d="M12 20.6 4.2 13a5 5 0 0 1 7-7.1l.8.8.8-.8a5 5 0 0 1 7 7.1Z" />
+          </svg>
+        </span>
+      )}
       <div className="chrome drag-region absolute inset-x-0 top-0 flex items-center gap-1 px-6 pt-5 max-[859px]:px-4 max-[859px]:pt-[calc(10px+var(--sat))]">
         <IconBtn icon="chevronDown" label="Step back" size={48} iconSize={28} onClick={nav.closePlayer} />
         <span className="min-w-0 flex-1 truncate1 px-2 text-center text-[16.5px] ink2" style={{ visibility: words && compact ? 'hidden' : undefined }}>{e.jamRoom ? `Jam ${e.jamRoom.roomCode}` : e.mixNote ? `Mixing, ${e.mixNote}` : e.playingFrom ? `From ${splitTitle(e.playingFrom)[0]}` : ''}</span>
@@ -160,8 +257,9 @@ export function Player() {
           { label: 'Sound', icon: 'equalizer', onClick: () => (nav.closePlayer(), nav.go({ name: 'sound' })) },
           { label: 'Sleep timer', icon: 'moon', onClick: () => setSheet('sleep') },
           { label: 'Listen together', icon: 'users', onClick: () => (nav.closePlayer(), nav.go({ name: 'together', tab: 'jam' })) },
-          ...entries(t),
-        ])} />
+          // It's on already.
+          ...entries(t).filter((x) => x.label !== 'Play next'),
+        ], <MenuHead art={t.artworkUrl} seed={t.id} title={name} line={t.artist} />)} />
       </div>
 
       {video && (
@@ -201,9 +299,13 @@ export function Player() {
         <Waterline track={t} onSeek={e.seek} height={compact ? 54 : 62} />
         <div className="chrome mt-1 flex items-center justify-between">
           <IconBtn icon="shuffle" label={e.shuffleEnabled ? 'Shuffle on' : 'Shuffle off'} active={e.shuffleEnabled} size={46} onClick={e.toggleShuffle} />
-          <IconBtn icon="previous" label="Previous" size={62} iconSize={32} onClick={e.prev} />
+          <Wind way={-1}>
+            <IconBtn icon="previous" label="Previous. Hold to wind back" size={62} iconSize={32} onClick={e.prev} />
+          </Wind>
           <PlayDrop playing={e.isPlaying} buffering={e.isBuffering} onClick={() => void e.togglePlay()} size={88} />
-          <IconBtn icon="next" label="Next" size={62} iconSize={32} onClick={e.next} />
+          <Wind way={1}>
+            <IconBtn icon="next" label="Next. Hold to wind ahead" size={62} iconSize={32} onClick={e.next} />
+          </Wind>
           <span className="relative">
             <IconBtn icon="repeat" label={e.repeatMode === 'OFF' ? 'Repeat off' : e.repeatMode === 'ALL' ? 'Repeat all' : 'Repeat this song'} active={e.repeatMode !== 'OFF'} size={46} onClick={e.cycleRepeat} />
             {e.repeatMode === 'ONE' && <b className="pointer-events-none absolute -right-0.5 -top-0.5 text-[15px]">1</b>}
@@ -233,6 +335,8 @@ function Verses({ reading, setReading, bottom }: { reading: boolean; setReading:
   const timed = e.lyrics?.syncedLines?.length ? e.lyrics.syncedLines : null;
   const lines = useMemo(() => (timed ? timed.map((x) => x.text.trim() || '♪') : (e.lyrics?.plainText || '').split('\n').map((x) => x.trim())), [timed, e.lyrics?.plainText]);
   const off = e.lyricsOffsetMs;
+  /** Nothing to stand the line on: the words are simply there, and move along with the song. */
+  const plain = usePlain();
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(-1);
   const times = useWordTimes(e.currentTrack, e.lyrics, !!timed);
@@ -295,7 +399,7 @@ function Verses({ reading, setReading, bottom }: { reading: boolean; setReading:
     <>
       <div
         ref={box}
-        className={cx('verses scroll', reading && 'on')}
+        className={cx('verses scroll', (reading || plain) && 'on')}
         style={{ bottom }}
         aria-label="Lyrics"
         onPointerDown={(ev) => {
@@ -320,7 +424,7 @@ function Verses({ reading, setReading, bottom }: { reading: boolean; setReading:
               className={cx('verse hk', i === at && 'now')}
               onClick={() => {
                 if (!timed) return;
-                if (!open.current) return stay();
+                if (!open.current && !plain) return stay();
                 e.seek(Math.max(0, timed[i].timeMs + off));
                 here.current = i;
                 setAt(i);
@@ -344,7 +448,7 @@ function Verses({ reading, setReading, bottom }: { reading: boolean; setReading:
           {singing.error && <span className="btn-soft solid rounded-[11px] px-3.5 py-2 text-[14.5px]">{singing.error}</span>}
         </span>
       )}
-      {hint && !reading && (
+      {hint && !reading && !plain && (
         <span className="pointer-events-none absolute inset-x-0 z-[2] flex justify-center" style={{ bottom: bottom + 8 }}>
           <span className="fade-in btn-soft solid rounded-[11px] px-3.5 py-2 text-[14.5px] font-medium">Scroll to read ahead. Tap a line to go there.</span>
         </span>

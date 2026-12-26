@@ -209,7 +209,7 @@ const cleanTrack = (t) =>
         artist: String(t.artist || 'Unknown artist').slice(0, 140),
         album: t.album ? String(t.album).slice(0, 160) : null,
         artworkUrl: typeof t.artworkUrl === 'string' && /^https?:\/\//i.test(t.artworkUrl) ? t.artworkUrl.slice(0, 500) : null,
-        durationMs: Math.max(0, Math.min(86_400_000, Number(t.durationMs) || 0)),
+        durationMs: Math.round(Math.max(0, Math.min(86_400_000, Number(t.durationMs) || 0))),
       }
     : null;
 

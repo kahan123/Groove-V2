@@ -18,13 +18,13 @@ data class CloudUserDto(
     val id: String = "",
     val email: String = "",
     val username: String = "Groove Listener",
-    val avatarIndex: Int = 0,
-    val avatarColorArgb: Long = 0xFF10B981L,
+    val avatarIndex: Count = 0,
+    val avatarColorArgb: Whole = 0xFF10B981L,
     val isAdmin: Boolean = false,
     val emailVerified: Boolean = true,
     val adminPending: Boolean = false,
-    val createdAt: Long = 0L,
-    val updatedAt: Long = 0L,
+    val createdAt: Whole = 0L,
+    val updatedAt: Whole = 0L,
 )
 
 @Serializable
@@ -32,8 +32,8 @@ data class RegisterRequestDto(
     val email: String,
     val password: String,
     val username: String,
-    val avatarIndex: Int,
-    val avatarColorArgb: Long,
+    val avatarIndex: Count,
+    val avatarColorArgb: Whole,
     val deviceId: String? = null,
 )
 
@@ -48,7 +48,7 @@ data class LoginRequestDto(
 data class AuthResponseDto(
     val token: String = "",
     val user: CloudUserDto = CloudUserDto(),
-    val vaultUpdatedAt: Long = 0L,
+    val vaultUpdatedAt: Whole = 0L,
     val activeMessages: List<AdminBroadcastMessageDto>? = null,
 )
 
@@ -81,7 +81,7 @@ data class OAuthSignInRequestDto(
 data class ProviderTokensDto(
     val accessToken: String = "",
     val refreshToken: String? = null,
-    val expiresIn: Long = 3600L,
+    val expiresIn: Whole = 3600L,
     val scope: String = "",
 )
 
@@ -89,7 +89,7 @@ data class ProviderTokensDto(
 data class OAuthSignInResponseDto(
     val token: String = "",
     val user: CloudUserDto = CloudUserDto(),
-    val vaultUpdatedAt: Long = 0L,
+    val vaultUpdatedAt: Whole = 0L,
     val provider: String = "",
     val providerTokens: ProviderTokensDto? = null,
     val activeMessages: List<AdminBroadcastMessageDto>? = null,
@@ -98,8 +98,8 @@ data class OAuthSignInResponseDto(
 @Serializable
 data class UpdateAccountRequestDto(
     val username: String? = null,
-    val avatarIndex: Int? = null,
-    val avatarColorArgb: Long? = null,
+    val avatarIndex: Count? = null,
+    val avatarColorArgb: Whole? = null,
 )
 
 @Serializable
@@ -111,11 +111,11 @@ data class MeResponseDto(
 
 @Serializable
 data class CloudSummaryDto(
-    val playlistsCount: Int = 0,
-    val likedCount: Int = 0,
-    val tracksCount: Int = 0,
-    val historyCount: Int = 0,
-    val vaultUpdatedAt: Long = 0L,
+    val playlistsCount: Count = 0,
+    val likedCount: Count = 0,
+    val tracksCount: Count = 0,
+    val historyCount: Count = 0,
+    val vaultUpdatedAt: Whole = 0L,
 )
 
 @Serializable
@@ -126,17 +126,17 @@ data class CloudTrackDto(
     val artistId: String? = null,
     val album: String? = null,
     val albumId: String? = null,
-    val durationMs: Long = 0L,
+    val durationMs: Whole = 0L,
     val artworkUrl: String? = null,
     val sourceType: String = AudioSourceType.STREAM.name,
     val localUri: String? = null,
     val codec: String = "OPUS",
-    val bitrateKbps: Int = 160,
+    val bitrateKbps: Count = 160,
     val isLossless: Boolean = false,
     val isLiked: Boolean = false,
     val isDisliked: Boolean = false,
-    val dislikedAt: Long = 0L,
-    val addedAt: Long = 0L,
+    val dislikedAt: Whole = 0L,
+    val addedAt: Whole = 0L,
 ) {
     fun toDomain(): Track = Track(
         id = id,
@@ -184,12 +184,12 @@ data class CloudPlaylistDto(
     val description: String? = null,
     val artworkUrl: String? = null,
     val tracks: List<CloudTrackDto> = emptyList(),
-    val createdAt: Long = 0L,
-    val updatedAt: Long = 0L,
+    val createdAt: Whole = 0L,
+    val updatedAt: Whole = 0L,
     val sourceProvider: String? = null,
     val sourceId: String? = null,
     val sourceUrl: String? = null,
-    val lastSyncedAt: Long = 0L,
+    val lastSyncedAt: Whole = 0L,
     val removedTrackIds: List<CloudTombstoneDto> = emptyList(),
 ) {
     fun toDomain(): Playlist = Playlist(
@@ -236,13 +236,13 @@ data class CloudPlaylistDto(
 @Serializable
 data class CloudMorningAlarmDto(
     val enabled: Boolean = false,
-    val hour: Int = 7,
-    val minute: Int = 30,
+    val hour: Count = 7,
+    val minute: Count = 30,
 )
 
 @Serializable
 data class CloudSettingsDto(
-    val crossfadeSeconds: Int = 4,
+    val crossfadeSeconds: Count = 4,
     val qualityPreference: String = "HIGHEST_OPUS",
     val autoRadioEnabled: Boolean = true,
     val smartQueueEnabled: Boolean = true,
@@ -255,7 +255,7 @@ data class CloudSettingsDto(
     val vinylModePreferred: Boolean = false,
     val incognitoModeEnabled: Boolean = false,
     val perTrackMemoryEnabled: Boolean = true,
-    val sleepFadeSeconds: Int = 30,
+    val sleepFadeSeconds: Count = 30,
     val ambientSoundscape: String = "OFF",
     val ambientVolume: Float = 0.28f,
     val themePack: String = "DYNAMIC_ALBUM",
@@ -266,7 +266,7 @@ data class CloudSettingsDto(
     val eqPreset: String = "STUDIO",
     val eqBands: List<Float> = listOf(2.5f, 1f, 0.5f, 3f, 4.5f),
     val tenBandEq: List<Float> = listOf(2f, 2f, 1f, 0.5f, 0f, 1f, 2f, 3f, 4f, 4f),
-    val bassBoostStrength: Int = 220,
+    val bassBoostStrength: Count = 220,
     val playbackSpeed: Float = 1.0f,
     val playbackPitch: Float = 1.0f,
     val reverbPreset: String = "NONE",
@@ -284,7 +284,7 @@ data class CloudSettingsDto(
 @Serializable
 data class CloudSearchEntryDto(
     val query: String,
-    val searchedAt: Long = System.currentTimeMillis(),
+    val searchedAt: Whole = System.currentTimeMillis(),
 )
 
 @Serializable
@@ -295,10 +295,10 @@ data class CloudListeningHistoryItemDto(
     val artist: String = "Unknown Artist",
     val album: String? = null,
     val artworkUrl: String? = null,
-    val durationMs: Long = 0L,
+    val durationMs: Whole = 0L,
     val sourceType: String = AudioSourceType.STREAM.name,
-    val playedAt: Long = 0L,
-    val durationPlayedMs: Long = 0L,
+    val playedAt: Whole = 0L,
+    val durationPlayedMs: Whole = 0L,
 ) {
     fun toTrackDomain(): Track = Track(
         id = trackId,
@@ -317,60 +317,60 @@ data class CloudTrackMemoryDto(
     val speed: Float = 1.0f,
     val pitch: Float = 1.0f,
     val eqPresetName: String? = null,
-    val loopStartMs: Long? = null,
-    val loopEndMs: Long? = null,
+    val loopStartMs: Whole? = null,
+    val loopEndMs: Whole? = null,
     /** Lyrics timing fix in ms (positive = lyrics later); shared with the Windows app. */
-    val lyricsOffsetMs: Long? = null,
-    val updatedAt: Long = 0L,
+    val lyricsOffsetMs: Whole? = null,
+    val updatedAt: Whole = 0L,
 )
 
 @Serializable
 data class LyricsOffsetResponseDto(
     val videoId: String = "",
-    val offsetMs: Long? = null,
-    val votes: Int = 0,
+    val offsetMs: Whole? = null,
+    val votes: Count = 0,
 )
 
 @Serializable
 data class LyricsOffsetRequestDto(
     val videoId: String,
-    val offsetMs: Long? = null,
+    val offsetMs: Whole? = null,
 )
 
 @Serializable
 data class CloudTombstoneDto(
     val id: String,
-    val deletedAt: Long = 0L,
+    val deletedAt: Whole = 0L,
 )
 
 @Serializable
 data class CloudPlaybackSnapshotDto(
     val currentTrack: CloudTrackDto? = null,
-    val currentIndex: Int = -1,
+    val currentIndex: Count = -1,
     val queue: List<CloudTrackDto> = emptyList(),
-    val positionMs: Long = 0L,
+    val positionMs: Whole = 0L,
     val isPlaying: Boolean = false,
     val shuffleEnabled: Boolean = false,
     val repeatMode: String = "OFF",
-    val updatedAt: Long = 0L,
+    val updatedAt: Whole = 0L,
 )
 
 @Serializable
 data class CloudStatsSummaryDto(
-    val totalPlays: Int = 0,
-    val totalListeningMs: Long = 0L,
-    val likedCount: Int = 0,
-    val playlistCount: Int = 0,
-    val localTrackCount: Int = 0,
-    val downloadedCount: Int = 0,
-    val updatedAt: Long = 0L,
+    val totalPlays: Count = 0,
+    val totalListeningMs: Whole = 0L,
+    val likedCount: Count = 0,
+    val playlistCount: Count = 0,
+    val localTrackCount: Count = 0,
+    val downloadedCount: Count = 0,
+    val updatedAt: Whole = 0L,
 )
 
 @Serializable
 data class CloudProfileSummaryDto(
     val username: String = "Groove Listener",
-    val avatarIndex: Int = 0,
-    val avatarColorArgb: Long = 0xFF10B981L,
+    val avatarIndex: Count = 0,
+    val avatarColorArgb: Whole = 0xFF10B981L,
 )
 
 @Serializable
@@ -394,11 +394,11 @@ data class CloudVaultDto(
     val profile: CloudProfileSummaryDto? = null,
     val settings: CloudSettingsDto? = null,
     val activeMessages: List<AdminBroadcastMessageDto> = emptyList(),
-    val updatedAt: Long = 0L,
+    val updatedAt: Whole = 0L,
     /** When the settings and the profile were last changed by hand, so an older copy never wins. */
-    val settingsUpdatedAt: Long = 0L,
-    val profileUpdatedAt: Long = 0L,
-    val searchesClearedAt: Long = 0L,
+    val settingsUpdatedAt: Whole = 0L,
+    val profileUpdatedAt: Whole = 0L,
+    val searchesClearedAt: Whole = 0L,
     val removedSearches: List<CloudTombstoneDto> = emptyList(),
     val forgottenMemories: List<CloudTombstoneDto> = emptyList(),
     val savedAlbums: List<com.groove.music.domain.model.SavedAlbum> = emptyList(),
@@ -410,11 +410,11 @@ data class CloudVaultDto(
 @Serializable
 data class SyncPutResponseDto(
     val synced: Boolean = false,
-    val playlistsCount: Int = 0,
-    val likedCount: Int = 0,
-    val tracksCount: Int = 0,
-    val searchesCount: Int = 0,
-    val updatedAt: Long = 0L,
+    val playlistsCount: Count = 0,
+    val likedCount: Count = 0,
+    val tracksCount: Count = 0,
+    val searchesCount: Count = 0,
+    val updatedAt: Whole = 0L,
 )
 
 @Serializable
@@ -426,16 +426,16 @@ data class CloudPlayEventDto(
     val artistId: String? = null,
     val album: String? = null,
     val albumId: String? = null,
-    val durationMs: Long = 0L,
+    val durationMs: Whole = 0L,
     val artworkUrl: String? = null,
     val sourceType: String = AudioSourceType.STREAM.name,
     val codec: String = "OPUS",
-    val bitrateKbps: Int = 160,
+    val bitrateKbps: Count = 160,
     val isLossless: Boolean = false,
     val completed: Boolean = false,
     val sourceContext: String? = null,
-    val durationPlayedMs: Long,
-    val playedAt: Long = System.currentTimeMillis(),
+    val durationPlayedMs: Whole,
+    val playedAt: Whole = System.currentTimeMillis(),
 )
 
 @Serializable
@@ -445,9 +445,9 @@ data class CloudActivityEventDto(
     val targetId: String? = null,
     val targetTitle: String? = null,
     val targetSubtitle: String? = null,
-    val numericValue: Long = 0L,
+    val numericValue: Whole = 0L,
     val metadata: Map<String, String> = emptyMap(),
-    val timestamp: Long = System.currentTimeMillis(),
+    val timestamp: Whole = System.currentTimeMillis(),
 )
 
 @Serializable
@@ -458,7 +458,7 @@ data class CloudActivityBatchRequestDto(
 
 @Serializable
 data class CloudActivityBatchResponseDto(
-    val recordedCount: Int = 0,
+    val recordedCount: Count = 0,
     val acknowledgedIds: List<String> = emptyList(),
     val activeMessages: List<AdminBroadcastMessageDto>? = null,
 )
@@ -466,8 +466,8 @@ data class CloudActivityBatchResponseDto(
 @Serializable
 data class CloudArtistStatDto(
     val artist: String,
-    val plays: Int,
-    val listeningMs: Long = 0L,
+    val plays: Count,
+    val listeningMs: Whole = 0L,
 )
 
 @Serializable
@@ -476,15 +476,15 @@ data class CloudTrackStatDto(
     val title: String,
     val artist: String,
     val artworkUrl: String? = null,
-    val plays: Int,
-    val listeningMs: Long = 0L,
+    val plays: Count,
+    val listeningMs: Whole = 0L,
 )
 
 @Serializable
 data class CloudHistoryStatsDto(
-    val totalPlays: Int = 0,
-    val totalListeningMs: Long = 0L,
-    val totalListeningMinutes: Int = 0,
+    val totalPlays: Count = 0,
+    val totalListeningMs: Whole = 0L,
+    val totalListeningMinutes: Count = 0,
     val topArtists: List<CloudArtistStatDto> = emptyList(),
     val topTracks: List<CloudTrackStatDto> = emptyList(),
     val recent: List<CloudListeningHistoryItemDto> = emptyList(),
@@ -530,22 +530,22 @@ data class CollaborativeAddTrackDto(
 data class JamParticipantDto(
     val userId: String = "",
     val name: String = "Listener",
-    val joinedAt: Long = 0L,
+    val joinedAt: Whole = 0L,
 )
 
 @Serializable
 data class JamPulseDto(
     val emoji: String = "",
     val from: String = "",
-    val at: Long = 0L,
+    val at: Whole = 0L,
 )
 
 @Serializable
 data class JamRoomCreateDto(
     val hostName: String,
     val isPlaying: Boolean = true,
-    val currentIndex: Int = 0,
-    val positionMs: Long = 0L,
+    val currentIndex: Count = 0,
+    val positionMs: Whole = 0L,
     val queue: List<CloudTrackDto> = emptyList(),
     val isPublic: Boolean = false,
     val title: String? = null,
@@ -559,7 +559,7 @@ data class PublicJamRoomDto(
     val roomCode: String = "",
     val title: String = "",
     val hostName: String = "",
-    val listeners: Int = 0,
+    val listeners: Count = 0,
     val isPlaying: Boolean = false,
     val nowPlaying: PublicJamNowPlayingDto? = null,
 )
@@ -573,8 +573,8 @@ data class JamRoomActionDto(
     val action: String,
     val userName: String? = null,
     val isPlaying: Boolean? = null,
-    val currentIndex: Int? = null,
-    val positionMs: Long? = null,
+    val currentIndex: Count? = null,
+    val positionMs: Whole? = null,
     val queue: List<CloudTrackDto>? = null,
     val track: CloudTrackDto? = null,
     val addedBy: String? = null,
@@ -583,8 +583,8 @@ data class JamRoomActionDto(
     // "Finish the line" quiz
     val questions: List<JamQuizQuestionDto>? = null,
     val gameId: String? = null,
-    val questionIndex: Int? = null,
-    val choice: Int? = null,
+    val questionIndex: Count? = null,
+    val choice: Count? = null,
     val playerId: String? = null,
     val playerName: String? = null,
 )
@@ -596,29 +596,29 @@ data class JamQuizQuestionDto(
     val start: String = "",
     val options: List<String> = emptyList(),
     /** Only sent by the host when starting a quiz; the server never returns it. */
-    val answer: Int? = null,
+    val answer: Count? = null,
 )
 
 @Serializable
 data class JamPlayerScoreDto(
     val name: String = "",
-    val points: Int = 0,
-    val answered: List<Int> = emptyList(),
+    val points: Count = 0,
+    val answered: List<Count> = emptyList(),
 )
 
 @Serializable
 data class JamGameDto(
     val id: String = "",
     val questions: List<JamQuizQuestionDto> = emptyList(),
-    val startedAt: Long = 0L,
+    val startedAt: Whole = 0L,
     val scores: Map<String, JamPlayerScoreDto> = emptyMap(),
 )
 
 @Serializable
 data class JamAnswerResultDto(
-    val questionIndex: Int = 0,
+    val questionIndex: Count = 0,
     val correct: Boolean = false,
-    val answer: Int = -1,
+    val answer: Count = -1,
 )
 
 @Serializable
@@ -627,20 +627,20 @@ data class JamRoomDto(
     val hostUserId: String = "",
     val hostName: String = "Host",
     val isPlaying: Boolean = false,
-    val currentIndex: Int = 0,
-    val positionMs: Long = 0L,
-    val effectivePositionMs: Long = 0L,
+    val currentIndex: Count = 0,
+    val positionMs: Whole = 0L,
+    val effectivePositionMs: Whole = 0L,
     val queue: List<CloudTrackDto> = emptyList(),
     val participants: List<JamParticipantDto> = emptyList(),
     val latestPulse: JamPulseDto? = null,
-    val updatedAt: Long = 0L,
+    val updatedAt: Whole = 0L,
     val game: JamGameDto? = null,
     val answerResult: JamAnswerResultDto? = null,
     val title: String? = null,
     val isHost: Boolean = false,
-    val stateAt: Long = 0L,
+    val stateAt: Whole = 0L,
     val rate: Float = 1f,
-    val queueRev: Long = 0L,
+    val queueRev: Whole = 0L,
     /** The queue was left out because this app already has it. */
     val queueSame: Boolean = false,
 )
@@ -654,21 +654,21 @@ data class SonicBlendRequestDto(
 data class SonicBlendResponseDto(
     val blendName: String = "",
     val friendUsername: String = "",
-    val matchPercent: Int = 75,
+    val matchPercent: Count = 75,
     val sharedArtists: List<String> = emptyList(),
     val tracks: List<CloudTrackDto> = emptyList(),
 )
 
 @Serializable
 data class AppVersionInfoDto(
-    val latestVersionCode: Int = 0,
+    val latestVersionCode: Count = 0,
     val latestVersionName: String = "",
     val websiteUrl: String = "https://groove-studio-app.vercel.app/#download",
     val directApkUrl: String = "https://groove-studio-app.vercel.app/downloads/Groove-v5.0.2-release.apk",
     val releaseNotes: String = "",
     val mandatory: Boolean = true,
     /** Builds below this can no longer stream. 0 = use [mandatory] for every older build. */
-    val minSupportedVersionCode: Int = 0,
+    val minSupportedVersionCode: Count = 0,
     val activeMessages: List<AdminBroadcastMessageDto> = emptyList(),
 )
 
@@ -685,8 +685,8 @@ data class AdminBroadcastMessageDto(
     val targetEmail: String? = null,
     val targetLabel: String? = null,
     val isDirect: Boolean = false,
-    val createdAt: Long = 0L,
-    val updatedAt: Long = 0L,
+    val createdAt: Whole = 0L,
+    val updatedAt: Whole = 0L,
     val createdByEmail: String = "",
     val createdBy: String = "",
 ) {
@@ -762,22 +762,22 @@ data class AdminNowPlayingDto(
     val trackId: String = "",
     val title: String = "",
     val artist: String = "",
-    val durationMs: Long = 0L,
+    val durationMs: Whole = 0L,
     val isPlaying: Boolean = true,
-    val updatedAt: Long = 0L,
+    val updatedAt: Whole = 0L,
 )
 
 @Serializable
 data class AdminSummaryDto(
-    val totalUsers: Int = 0,
-    val onlineNowCount: Int = 0,
-    val totalPlaylists: Int = 0,
-    val totalLikedTracks: Int = 0,
-    val totalPlays: Int = 0,
-    val totalListeningMs: Long = 0L,
-    val totalSearches: Int = 0,
-    val totalEvents: Int = 0,
-    val generatedAt: Long = 0L,
+    val totalUsers: Count = 0,
+    val onlineNowCount: Count = 0,
+    val totalPlaylists: Count = 0,
+    val totalLikedTracks: Count = 0,
+    val totalPlays: Count = 0,
+    val totalListeningMs: Whole = 0L,
+    val totalSearches: Count = 0,
+    val totalEvents: Count = 0,
+    val generatedAt: Whole = 0L,
 )
 
 @Serializable
@@ -785,31 +785,31 @@ data class AdminUserSummaryDto(
     val id: String = "",
     val email: String = "",
     val username: String = "Groove Listener",
-    val avatarIndex: Int = 0,
-    val avatarColorArgb: Long = 0xFF10B981L,
+    val avatarIndex: Count = 0,
+    val avatarColorArgb: Whole = 0xFF10B981L,
     val authProvider: String = "email",
     val isAdmin: Boolean = false,
-    val createdAt: Long = 0L,
-    val lastLoginAt: Long = 0L,
-    val lastSeenAt: Long = 0L,
+    val createdAt: Whole = 0L,
+    val lastLoginAt: Whole = 0L,
+    val lastSeenAt: Whole = 0L,
     val isOnline: Boolean = false,
     val lastPlatform: String? = null,
     val lastVersionName: String? = null,
     val nowPlaying: AdminNowPlayingDto? = null,
-    val playlistCount: Int = 0,
+    val playlistCount: Count = 0,
     val playlistNames: List<String> = emptyList(),
-    val likedCount: Int = 0,
-    val libraryTrackCount: Int = 0,
-    val totalPlays: Int = 0,
-    val totalListeningMs: Long = 0L,
-    val lastPlayedAt: Long = 0L,
-    val searchCount: Int = 0,
-    val eventCount: Int = 0,
-    val lastEventAt: Long = 0L,
-    val deviceCount: Int = 0,
-    val vaultUpdatedAt: Long = 0L,
-    val aiToday: Int = 0,
-    val aiTotal: Int = 0,
+    val likedCount: Count = 0,
+    val libraryTrackCount: Count = 0,
+    val totalPlays: Count = 0,
+    val totalListeningMs: Whole = 0L,
+    val lastPlayedAt: Whole = 0L,
+    val searchCount: Count = 0,
+    val eventCount: Count = 0,
+    val lastEventAt: Whole = 0L,
+    val deviceCount: Count = 0,
+    val vaultUpdatedAt: Whole = 0L,
+    val aiToday: Count = 0,
+    val aiTotal: Count = 0,
 )
 
 @Serializable
@@ -826,22 +826,22 @@ data class AdminTrackDto(
     val artist: String = "",
     val album: String? = null,
     val artworkUrl: String? = null,
-    val durationMs: Long = 0L,
+    val durationMs: Whole = 0L,
 )
 
 @Serializable
 data class AdminPlaylistDto(
     val id: String = "",
     val name: String = "Untitled Playlist",
-    val trackCount: Int = 0,
-    val updatedAt: Long = 0L,
+    val trackCount: Count = 0,
+    val updatedAt: Whole = 0L,
     val tracks: List<AdminTrackDto> = emptyList(),
 )
 
 @Serializable
 data class AdminSearchEntryDto(
     val query: String = "",
-    val searchedAt: Long = 0L,
+    val searchedAt: Whole = 0L,
 )
 
 @Serializable
@@ -850,17 +850,17 @@ data class AdminPlayEntryDto(
     val title: String = "",
     val artist: String = "",
     val album: String? = null,
-    val durationPlayedMs: Long = 0L,
-    val durationMs: Long = 0L,
+    val durationPlayedMs: Whole = 0L,
+    val durationMs: Whole = 0L,
     val sourceType: String? = null,
-    val playedAt: Long = 0L,
+    val playedAt: Whole = 0L,
 )
 
 @Serializable
 data class AdminTopArtistDto(
     val artist: String = "",
-    val plays: Int = 0,
-    val listeningMs: Long = 0L,
+    val plays: Count = 0,
+    val listeningMs: Whole = 0L,
 )
 
 @Serializable
@@ -868,30 +868,30 @@ data class AdminActivityEntryDto(
     val type: String = "",
     val targetTitle: String? = null,
     val targetSubtitle: String? = null,
-    val numericValue: Long = 0L,
-    val timestamp: Long = 0L,
+    val numericValue: Whole = 0L,
+    val timestamp: Whole = 0L,
 )
 
 @Serializable
 data class AdminEventBreakdownDto(
     val type: String = "",
-    val count: Int = 0,
-    val lastAt: Long = 0L,
+    val count: Count = 0,
+    val lastAt: Whole = 0L,
 )
 
 @Serializable
 data class AdminUserStatsDto(
-    val playlistCount: Int = 0,
-    val likedCount: Int = 0,
-    val totalPlays: Int = 0,
-    val totalListeningMs: Long = 0L,
-    val searchCount: Int = 0,
-    val eventCount: Int = 0,
+    val playlistCount: Count = 0,
+    val likedCount: Count = 0,
+    val totalPlays: Count = 0,
+    val totalListeningMs: Whole = 0L,
+    val searchCount: Count = 0,
+    val eventCount: Count = 0,
 )
 
 @Serializable
 data class AdminUserDetailResponseDto(
-    val generatedAt: Long = 0L,
+    val generatedAt: Whole = 0L,
     val user: AdminUserSummaryDto = AdminUserSummaryDto(),
     val stats: AdminUserStatsDto = AdminUserStatsDto(),
     val playlists: List<AdminPlaylistDto> = emptyList(),
@@ -907,34 +907,34 @@ data class AdminUserDetailResponseDto(
     val publicPlaylists: List<AdminPublicPlaylistDto> = emptyList(),
     val stolenPlaylists: List<AdminStolenDto> = emptyList(),
     val friends: List<AdminFriendDto> = emptyList(),
-    val pendingFriendRequests: Int = 0,
+    val pendingFriendRequests: Count = 0,
     val conversations: List<AdminConversationDto> = emptyList(),
     val reports: AdminReportsDto? = null,
 )
 
 @Serializable
-data class AdminFriendDto(val id: String = "", val username: String = "", val since: Long = 0L)
+data class AdminFriendDto(val id: String = "", val username: String = "", val since: Whole = 0L)
 
 @Serializable
-data class AdminChatLineDto(val mine: Boolean = false, val kind: String = "text", val text: String = "", val createdAt: Long = 0L)
+data class AdminChatLineDto(val mine: Boolean = false, val kind: String = "text", val text: String = "", val createdAt: Whole = 0L)
 
 @Serializable
 data class AdminConversationDto(val with: AdminFriendDto = AdminFriendDto(), val messages: List<AdminChatLineDto> = emptyList())
 
 @Serializable
-data class AdminReportDto(val id: String = "", val reporter: String = "", val target: String = "", val reason: String = "", val status: String = "", val createdAt: Long = 0L)
+data class AdminReportDto(val id: String = "", val reporter: String = "", val target: String = "", val reason: String = "", val status: String = "", val createdAt: Whole = 0L)
 
 @Serializable
 data class AdminReportsDto(val against: List<AdminReportDto> = emptyList(), val filed: List<AdminReportDto> = emptyList())
 
 @Serializable
-data class AdminAiDayDto(val day: String = "", val count: Int = 0)
+data class AdminAiDayDto(val day: String = "", val count: Count = 0)
 
 @Serializable
 data class AdminAiUsageDto(
-    val today: Int = 0,
-    val total: Int = 0,
-    val dailyLimit: Int = 150,
+    val today: Count = 0,
+    val total: Count = 0,
+    val dailyLimit: Count = 150,
     val unlimited: Boolean = false,
     val byDay: List<AdminAiDayDto> = emptyList(),
 )
@@ -946,14 +946,14 @@ data class AdminAiLogDto(
     val cached: Boolean = false,
     val ok: Boolean = true,
     val error: String? = null,
-    val at: Long = 0L,
+    val at: Whole = 0L,
 )
 
 @Serializable
 data class AdminChatSongDto(val title: String = "", val artist: String = "")
 
 @Serializable
-data class AdminChatPlaylistDto(val name: String = "", val songCount: Int = 0)
+data class AdminChatPlaylistDto(val name: String = "", val songCount: Count = 0)
 
 @Serializable
 data class AdminAiChatDto(
@@ -961,7 +961,7 @@ data class AdminAiChatDto(
     val text: String = "",
     val songs: List<AdminChatSongDto> = emptyList(),
     val playlist: AdminChatPlaylistDto? = null,
-    val createdAt: Long = 0L,
+    val createdAt: Whole = 0L,
 )
 
 @Serializable
@@ -969,12 +969,12 @@ data class AdminPublicPlaylistDto(
     val publicId: String = "",
     val playlistId: String = "",
     val name: String = "",
-    val trackCount: Int = 0,
-    val steals: Int = 0,
+    val trackCount: Count = 0,
+    val steals: Count = 0,
 )
 
 @Serializable
-data class AdminStolenDto(val publicId: String = "", val name: String = "", val at: Long = 0L)
+data class AdminStolenDto(val publicId: String = "", val name: String = "", val at: Whole = 0L)
 
 /** A public playlist (search results carry no songs). */
 @Serializable
@@ -986,16 +986,16 @@ data class PublicPlaylistDto(
     val ownerName: String = "",
     val artworkUrl: String? = null,
     val previewArt: List<String> = emptyList(),
-    val trackCount: Int = 0,
-    val steals: Int = 0,
-    val updatedAt: Long = 0L,
+    val trackCount: Count = 0,
+    val steals: Count = 0,
+    val updatedAt: Whole = 0L,
     val tracks: List<CloudTrackDto> = emptyList(),
     val isMine: Boolean = false,
     val counted: Boolean = false,
     /** Playlist battles won. */
-    val trophies: Int = 0,
+    val trophies: Count = 0,
     /** Public playlists built from this one, and the one this was built from (with credit). */
-    val remixes: Int = 0,
+    val remixes: Count = 0,
     val remixOf: PublicRemixOfDto? = null,
     val remixList: List<PublicPlaylistDto> = emptyList(),
 )

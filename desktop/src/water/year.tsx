@@ -72,7 +72,7 @@ export function StatsPage() {
   const max = Math.max(1, ...months);
   const best = months.indexOf(Math.max(...months));
   const minutes = w?.totalListeningMinutes || 0;
-  const top = w?.topArtists.slice(0, 6) || [];
+  const top = w?.topArtists?.slice(0, 6) || [];
   const known = useMemo(() => new Map([...v.likedTracks, ...v.downloadedTracks, ...v.playlists.flatMap((p) => p.tracks)].map((t) => [t.id, t])), [v]);
   const songs = (w?.topTracks || []).slice(0, 8).map((x) => ({ plays: x.plays, t: known.get(x.trackId) || ({ id: x.trackId, title: x.title, artist: x.artist, artworkUrl: x.artworkUrl, durationMs: x.durationMs || 0, sourceType: 'STREAM', addedAt: 0, streamQuality: { codec: 'OPUS', bitrateKbps: 160, isLossless: false } } as Track) }));
   return (

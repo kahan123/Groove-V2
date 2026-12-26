@@ -192,6 +192,8 @@ interface StreamResolver {
     fun invalidate(videoId: String)
     /** YouTube itself says this one is gone, private or not for this country (not just a bad moment). */
     fun isGone(videoId: String): Boolean = false
+    /** What YouTube said the last time this song couldn't be looked up. */
+    fun whyNot(videoId: String): String? = null
     /** What to tell people when no song can be looked up for a while, or null when all is well. */
     fun resting(): String? = null
 }

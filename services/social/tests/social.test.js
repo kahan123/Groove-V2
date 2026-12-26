@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 process.env.JWT_SECRET = 'test-secret-key-at-least-32-chars-long';
 
 import { bumpSync, cleanPrivacy, discoverable, liveNowPlaying, pairKey, previewOf, privacyOf, publicUser } from '../lib/social.js';
-import { cleanMessage, serialize } from '../api/messages.js';
+import { cleanMessage, quoteOf, serialize } from '../api/messages.js';
 import { _resetPushCache, pushConfigured, sendPush, serviceAccountJwt } from '../lib/push.js';
 import { notify } from '../lib/notify.js';
 
@@ -43,6 +43,8 @@ test('messages: each kind is checked and trimmed', () => {
   assert.throws(() => cleanMessage({ kind: 'text', text: '   ' }), /Write something/);
   assert.throws(() => cleanMessage({ kind: 'video' }), /isn’t supported/);
   const song = cleanMessage({ kind: 'song', note: 'for you', track: { id: 'v1', title: 'Kesariya', artist: 'Arijit Singh', artworkUrl: 'javascript:x' } });
+  // Phones up to 6.3.0 can't read a length with a fraction.
+  assert.equal(cleanMessage({ kind: 'song', track: { id: 'v1', title: 'Kesariya', durationMs: 209370.61 } }).track.durationMs, 209371);
   assert.equal(song.track.artworkUrl, null);
   assert.equal(song.note, 'for you');
   assert.throws(() => cleanMessage({ kind: 'song', track: { id: 'f', title: 'Voice note', sourceType: 'LOCAL' } }), /stay there/);
@@ -173,4 +175,15 @@ test('lyric clips, Jam invites and @Groove picks are checked', () => {
   assert.match(previewOf({ kind: 'groove_pick', groove: { tracks: [1, 2] } }), /2 songs/);
   const s = serialize({ id: 'm', kind: 'clip', from: 'a', clip: clip.clip, track: clip.track, createdAt: 1 }, 'a');
   assert.equal(s.clip.endMs, 75000);
+});
+
+test('an answer quotes the message it answers, and a deleted one is never quoted', () => {
+  const song = { id: 'm1', from: 'a', to: 'b', kind: 'song', track: { title: 'Tides', artist: 'Nova', artworkUrl: 'https://x.y/z.jpg' } };
+  assert.deepEqual(quoteOf(song), { id: 'm1', from: 'a', kind: 'song', preview: '🎵 Tides — Nova', artworkUrl: 'https://x.y/z.jpg' });
+  assert.equal(quoteOf({ ...song, deletedAt: 5 }), null);
+  assert.equal(quoteOf(null), null);
+  assert.equal(quoteOf({ id: 'm2', from: 'a', kind: 'text', text: 'x'.repeat(400) }).preview.length, 140);
+  const s = serialize({ id: 'm3', convId: 'a|b', from: 'b', to: 'a', kind: 'text', text: 'yes', reply: quoteOf(song), createdAt: 1 });
+  assert.equal(s.reply.id, 'm1');
+  assert.equal(s.deletedAt, null);
 });

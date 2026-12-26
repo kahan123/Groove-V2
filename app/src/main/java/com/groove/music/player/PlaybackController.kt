@@ -70,7 +70,7 @@ class PlaybackController @Inject constructor(
     private val cloudSyncRepository: CloudSyncRepository,
     private val albumAudioFinder: AlbumAudioFinder,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.groove.music.Guard.handler)
     private val historyIo = Dispatchers.IO.limitedParallelism(1)
 
     private val _playerState = MutableStateFlow(PlayerState())
@@ -127,7 +127,7 @@ class PlaybackController @Inject constructor(
 
     private val deck = object : JamKeeper.Deck {
         override val now get() = _playerState.value
-        override val position get() = mediaController?.currentPosition?.coerceAtLeast(0L) ?: _playerState.value.positionMs
+        override val position get() = mediaController?.takeIf { it.mediaItemCount > 0 }?.currentPosition?.coerceAtLeast(0L) ?: _playerState.value.positionMs
         override val wantsToPlay get() = mediaController?.playWhenReady == true
         override val ready get() = mediaController?.playbackState == Player.STATE_READY
         override val speed get() = _playerState.value.audioFx.playbackSpeed
@@ -135,6 +135,7 @@ class PlaybackController @Inject constructor(
         override fun reorder(songs: List<Track>, index: Int) = rebuildAround(songs, index, userAdded = songs.mapTo(HashSet()) { it.id })
         override fun setPlaying(on: Boolean) {
             val c = mediaController ?: return
+            if (on && !loaded(c)) return
             if (on && c.playbackState == Player.STATE_IDLE) c.prepare()
             if (on) c.play() else c.pause()
         }
@@ -189,7 +190,7 @@ class PlaybackController @Inject constructor(
     @kotlinx.serialization.Serializable
     private data class LeftPlaying(val songs: List<CloudTrackDto>, val index: Int, val positionMs: Long, val shuffle: Boolean = false, val mine: List<String> = emptyList(), val smart: Boolean = false)
 
-    private val leftFile = java.io.File(context.filesDir, "now_playing.json")
+    private val leftFile = PlayButtonReceiver.leftFile(context)
     private val leftJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private var leaveJob: Job? = null
     private var leftAt = 0L
@@ -204,7 +205,7 @@ class PlaybackController @Inject constructor(
             leftAt = SystemClock.elapsedRealtime()
             val from = (s.currentIndex - 30).coerceAtLeast(0)
             val songs = s.queue.subList(from, (s.currentIndex + 220).coerceAtMost(s.queue.size))
-            val left = LeftPlaying(songs.map { CloudTrackDto.fromDomain(it) }, s.currentIndex - from, mediaController?.currentPosition ?: s.positionMs, s.shuffleEnabled, songs.map { it.id }.filter { it in s.userAddedTrackIds }, s.smartQueueActive)
+            val left = LeftPlaying(songs.map { CloudTrackDto.fromDomain(it) }, s.currentIndex - from, mediaController?.takeIf { it.mediaItemCount > 0 }?.currentPosition ?: s.positionMs, s.shuffleEnabled, songs.map { it.id }.filter { it in s.userAddedTrackIds }, s.smartQueueActive)
             withContext(historyIo) {
                 runCatching {
                     val fresh = java.io.File(leftFile.path + ".new")
@@ -244,14 +245,6 @@ class PlaybackController @Inject constructor(
         return if (s.currentIndex in s.queue.indices) Triple(s.queue.map(::toMediaItem), s.currentIndex, s.positionMs) else null
     }
 
-    init {
-        connectController()
-        observeSettingsAndStreams()
-        observeLikedUpdates()
-        observeVisualizerAndDevices()
-        observeJamRoomState()
-    }
-
     private fun observeSettingsAndStreams() {
         scope.launch {
             preferencesDataStore.userSettings.collect { settings ->
@@ -286,6 +279,33 @@ class PlaybackController @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Likes a song, or takes the like back: the same from the app, the notification and the lock screen. Tells which
+     * song it was about, and whether it's liked now.
+     */
+    suspend fun toggleLike(played: Track): Pair<Track, Boolean> {
+        // An album version playing in place of a liked music video: the like belongs to the video.
+        val track = played.albumAudioOf
+            ?.takeIf { it in libraryRepository.observeLikedTrackIds().first() }
+            ?.let { libraryRepository.getTrackById(it) }
+            ?: played
+        val likedNow = libraryRepository.toggleLike(track)
+        if (likedNow) {
+            preferencesDataStore.clearUnlikedTrackId(track.id)
+            preferencesDataStore.recordUndislikedTrackId(track.id)
+        } else {
+            preferencesDataStore.recordUnlikedTrackId(track.id)
+        }
+        cloudSyncRepository.trackAction(
+            type = if (likedNow) "track_like" else "track_unlike",
+            targetId = track.id,
+            targetTitle = track.title,
+            targetSubtitle = track.artist,
+            triggerVaultSync = true,
+        )
+        return track to likedNow
     }
 
     private fun observeLikedUpdates() {
@@ -382,16 +402,42 @@ class PlaybackController @Inject constructor(
     }
 
     private suspend fun ensureController(): MediaController {
-        mediaController?.let { return it }
+        mediaController?.takeIf { it.isConnected }?.let { return it }
         return controllerMutex.withLock {
-            mediaController?.let { return@withLock it }
+            mediaController?.takeIf { it.isConnected }?.let { return@withLock it }
+            // Android closed the player while Groove slept: the old line to it is dead, so a new one is made.
+            mediaController?.let { old -> com.groove.music.Guard.quietly { old.removeListener(playerListener); old.release() } }
+            mediaController = null
             val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-            val controller = MediaController.Builder(context, token).buildAsync().await()
+            val controller = MediaController.Builder(context, token)
+                .setListener(object : MediaController.Listener {
+                    override fun onDisconnected(controller: MediaController) {
+                        if (mediaController !== controller) return
+                        mediaController = null
+                        positionTickerJob?.cancel()
+                        _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
+                    }
+                })
+                .buildAsync().await()
             mediaController = controller
             controller.addListener(playerListener)
             controller
         }
     }
+
+    /**
+     * Groove was swiped away while it was quiet, and the player let go of its songs. They're still here, so they go
+     * back in, at the same second. False when there is nothing to play.
+     */
+    private fun loaded(controller: MediaController): Boolean {
+        if (controller.mediaItemCount > 0) return true
+        val s = _playerState.value
+        if (s.currentIndex !in s.queue.indices) return false
+        controller.setMediaItems(s.queue.map(::toMediaItem), s.currentIndex, s.positionMs)
+        return true
+    }
+
+    private suspend fun readyController(): MediaController = ensureController().also { loaded(it) }
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -434,6 +480,11 @@ class PlaybackController @Inject constructor(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val controller = mediaController ?: return
+            if (controller.mediaItemCount == 0) {
+                // Swiped away. The song, the queue and the second it was at stay, for when you press play.
+                _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
+                return
+            }
             _playerState.update {
                 it.copy(
                     isBuffering = playbackState == Player.STATE_BUFFERING,
@@ -456,7 +507,7 @@ class PlaybackController @Inject constructor(
             accumulateWallDeltaNow()
             val heardOut = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || (length > 0L && activePlayDurationMs >= length * 0.8)
             flushActivePlaySession(completed = heardOut, over = true)
-            syncCurrentTrack(controller, mediaItem)
+            if (controller.mediaItemCount > 0) syncCurrentTrack(controller, mediaItem)
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -479,7 +530,7 @@ class PlaybackController @Inject constructor(
                 type = "error_playback",
                 targetId = cur?.id,
                 targetTitle = cur?.title,
-                targetSubtitle = error.localizedMessage ?: "Playback interrupted",
+                targetSubtitle = whyNot(error.errorCodeName, error.cause?.message ?: error.localizedMessage),
             )
             _playerState.update {
                 it.copy(
@@ -1115,7 +1166,7 @@ class PlaybackController @Inject constructor(
                 playTrackSmart(track)
                 return@launch
             }
-            val controller = ensureController()
+            val controller = readyController()
             if (currentState.currentTrack?.id == track.id) return@launch
             val insertIdx = (currentState.currentIndex + 1).coerceIn(0, currentState.queue.size)
             val existingIdx = currentState.queue.withIndex()
@@ -1159,7 +1210,7 @@ class PlaybackController @Inject constructor(
                 playTrackSmart(track)
                 return@launch
             }
-            val controller = ensureController()
+            val controller = readyController()
 
             // Insert after all user-added items, before auto-generated Smart Radio suggestions
             val currentIdx = currentState.currentIndex.coerceAtLeast(0)
@@ -1295,7 +1346,7 @@ class PlaybackController @Inject constructor(
                 currentIndex = newCurrentIdx,
             )
         }
-        mediaController?.moveMediaItem(fromIndex, toIndex)
+        mediaController?.takeIf { it.mediaItemCount > 0 }?.moveMediaItem(fromIndex, toIndex)
         cloudSyncRepository.trackAction(
             type = "queue_move",
             targetId = moved.id,
@@ -1322,7 +1373,7 @@ class PlaybackController @Inject constructor(
                 userAddedTrackIds = it.userAddedTrackIds - removed.id,
             )
         }
-        mediaController?.removeMediaItem(index)
+        mediaController?.takeIf { it.mediaItemCount > 0 }?.removeMediaItem(index)
         cloudSyncRepository.trackAction("queue_remove", targetId = removed.id, targetTitle = removed.title)
         rememberPlaying()
     }
@@ -1338,7 +1389,7 @@ class PlaybackController @Inject constructor(
             numericValue = index.toLong(),
         )
         scope.launch {
-            val controller = ensureController()
+            val controller = readyController()
             cancelCrossfadeOnService(controller)
             controller.seekToDefaultPosition(index)
             if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
@@ -1354,28 +1405,19 @@ class PlaybackController @Inject constructor(
     }
 
     fun togglePlayPause() {
-        val controller = mediaController ?: run {
-            scope.launch {
-                val connected = runCatching { ensureController() }.getOrNull() ?: return@launch
-                if (connected.mediaItemCount == 0) {
-                    val state = _playerState.value
-                    if (state.queue.isNotEmpty()) {
-                        val idx = state.currentIndex.coerceIn(0, state.queue.lastIndex)
-                        connected.setMediaItems(state.queue.map(::toMediaItem), idx, state.positionMs)
-                    }
-                }
-                if (connected.mediaItemCount > 0) {
-                    connected.prepare()
-                    connected.play()
-                }
+        scope.launch {
+            val controller = ensureController()
+            // Still loading counts as playing: then the button means "never mind".
+            if (controller.isPlaying || (controller.playWhenReady && controller.playbackState == Player.STATE_BUFFERING)) {
+                controller.pause()
+                return@launch
             }
-            return
-        }
-        if (controller.isPlaying) {
-            controller.pause()
-        } else {
-            if (controller.playbackState == Player.STATE_IDLE) {
-                controller.prepare()
+            if (!loaded(controller)) return@launch
+            when (controller.playbackState) {
+                Player.STATE_IDLE -> controller.prepare()
+                // The last song is over: from its beginning again.
+                Player.STATE_ENDED -> controller.seekTo(controller.currentMediaItemIndex, 0L)
+                else -> Unit
             }
             controller.play()
         }
@@ -1383,7 +1425,7 @@ class PlaybackController @Inject constructor(
 
     fun skipToNext() {
         val controller = mediaController ?: return
-        if (hostDecides()) return
+        if (hostDecides() || !loaded(controller)) return
         val cur = _playerState.value.currentTrack
         cloudSyncRepository.trackAction(
             type = "track_skip_next",
@@ -1406,7 +1448,7 @@ class PlaybackController @Inject constructor(
 
     fun skipToPrevious() {
         val controller = mediaController ?: return
-        if (hostDecides()) return
+        if (hostDecides() || !loaded(controller)) return
         val cur = _playerState.value.currentTrack
         cloudSyncRepository.trackAction(
             type = "track_skip_prev",
@@ -1419,6 +1461,7 @@ class PlaybackController @Inject constructor(
             controller.seekTo(0L)
         } else if (controller.hasPreviousMediaItem()) {
             controller.seekToPreviousMediaItem()
+            if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
             controller.play()
         } else {
             controller.seekTo(0L)
@@ -1427,7 +1470,7 @@ class PlaybackController @Inject constructor(
 
     fun seekTo(positionMs: Long) {
         val controller = mediaController ?: return
-        if (hostDecides()) return
+        if (hostDecides() || !loaded(controller)) return
         cancelCrossfadeOnService(controller)
         val prevPos = _playerState.value.positionMs
         val clamped = positionMs.coerceAtLeast(0L)
@@ -1458,7 +1501,7 @@ class PlaybackController @Inject constructor(
         val mutable = state.queue.toMutableList()
         indicesToRemove.forEach { i ->
             mutable.removeAt(i)
-            mediaController?.removeMediaItem(i)
+            mediaController?.takeIf { it.mediaItemCount > 0 }?.removeMediaItem(i)
         }
         _playerState.update { it.copy(queue = mutable) }
     }
@@ -1488,7 +1531,7 @@ class PlaybackController @Inject constructor(
         if (hostDecides()) return
         val next = !_playerState.value.shuffleEnabled
         scope.launch {
-            val controller = ensureController()
+            val controller = readyController()
             applyShuffle(controller, next)
             cloudSyncRepository.trackAction("shuffle_toggle", targetTitle = next.toString())
             rememberPlaying()
@@ -1523,7 +1566,7 @@ class PlaybackController @Inject constructor(
     /** Changes everything around the song that's playing, so it never stops. */
     private fun rebuildAround(queue: List<Track>, index: Int, userAdded: Set<String>? = null) {
         _playerState.update { it.copy(queue = queue, currentIndex = index, userAddedTrackIds = userAdded ?: it.userAddedTrackIds) }
-        val controller = mediaController ?: return
+        val controller = mediaController?.takeIf { it.mediaItemCount > 0 } ?: return rememberPlaying()
         val at = controller.currentMediaItemIndex
         if (controller.mediaItemCount > at + 1) controller.removeMediaItems(at + 1, controller.mediaItemCount)
         if (at > 0) controller.removeMediaItems(0, at)
@@ -1627,7 +1670,7 @@ class PlaybackController @Inject constructor(
                 smartQueueActive = false,
             )
         }
-        val controller = mediaController ?: return
+        val controller = mediaController?.takeIf { it.mediaItemCount > 0 } ?: return rememberPlaying()
         if (controller.mediaItemCount > currentIdx + 1) controller.removeMediaItems(currentIdx + 1, controller.mediaItemCount)
         controller.addMediaItems(fresh.map(::toMediaItem))
         cloudSyncRepository.trackAction("queue_ai_tune", numericValue = fresh.size.toLong())
@@ -1830,9 +1873,9 @@ class PlaybackController @Inject constructor(
         }
 
         val currentTrack = queue.getOrNull(currentIdx) ?: return
-        if (autoRadioEnabled && _playerState.value.jamRoom == null &&
+        if (autoRadioEnabled && !jam.isGuest &&
             currentTrack.sourceType == AudioSourceType.STREAM &&
-            currentIdx >= queue.lastIndex - 1
+            currentIdx >= queue.lastIndex - (if (_playerState.value.jamRoom != null) 0 else 1)
         ) {
             fetchAndAppendRadio(currentTrack, playImmediately = false)
         }
@@ -1843,7 +1886,8 @@ class PlaybackController @Inject constructor(
         playImmediately: Boolean,
         seedTracks: List<Track> = listOf(seedTrack),
     ) {
-        if (radioFetchJob?.isActive == true || _playerState.value.jamRoom != null) return
+        if (radioFetchJob?.isActive == true || jam.isGuest) return
+        val together = _playerState.value.jamRoom != null
         radioFetchJob = scope.launch {
             val dislikedIds = libraryRepository.observeDislikedTrackIds().first()
             val existingIds = _playerState.value.queue.map { it.id }.toSet() + dislikedIds
@@ -1851,10 +1895,12 @@ class PlaybackController @Inject constructor(
             val radioTracks = musicRepository.getUpNextRadio(primarySeed.id, existingIds)
                 .getOrDefault(emptyList())
                 .filterNot { it.id in dislikedIds }
-                .take(15)
+                // In a room only two at a time, so anyone's own song still comes soon.
+                .take(if (together) 2 else 15)
 
-            if (radioTracks.isNotEmpty()) {
-                val controller = ensureController()
+            // Someone may have opened, joined or left a room while this was being looked up.
+            if (radioTracks.isNotEmpty() && !jam.isGuest) {
+                val controller = readyController()
                 val startAppendIdx = _playerState.value.queue.size
                 _playerState.update {
                     it.copy(
@@ -1865,6 +1911,7 @@ class PlaybackController @Inject constructor(
                 controller.addMediaItems(radioTracks.map(::toMediaItem))
                 if (playImmediately && startAppendIdx < _playerState.value.queue.size) {
                     controller.seekToDefaultPosition(startAppendIdx)
+                    if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
                     controller.play()
                 }
             }
@@ -1912,5 +1959,14 @@ class PlaybackController @Inject constructor(
         Player.REPEAT_MODE_ALL -> RepeatMode.ALL
         Player.REPEAT_MODE_ONE -> RepeatMode.ONE
         else -> RepeatMode.OFF
+    }
+
+    // Last on purpose: what starts here may answer at once and use anything above.
+    init {
+        connectController()
+        observeSettingsAndStreams()
+        observeLikedUpdates()
+        observeVisualizerAndDevices()
+        observeJamRoomState()
     }
 }

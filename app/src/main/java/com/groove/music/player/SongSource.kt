@@ -15,6 +15,19 @@ import com.groove.music.domain.repository.StreamResolver
 import java.io.IOException
 
 /**
+ * Why a song didn't load, in a few words for Groove's own records ("Source error" helped nobody). Never an
+ * address: the ones YouTube hands out say where you are.
+ */
+fun whyNot(code: String, said: String?): String {
+    val words = said.orEmpty()
+        .replace(Regex("https?://\\S+"), "a link")
+        .replace(Regex("[\\w-]+(?:\\.[\\w-]+)*\\.(?:googlevideo|youtube|google)\\.com"), "YouTube")
+        .replace(Regex("(?:\\d{1,3}\\.){3}\\d{1,3}|(?:[0-9a-fA-F]{0,4}:){3,}[0-9a-fA-F:.%\\w]*"), "an address")
+        .trim()
+    return (code.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ') + if (words.isEmpty()) "" else ": $words").take(180)
+}
+
+/**
  * Turns "groove://track/id" into the song's real address when its sound is needed, and copes with the two
  * ways YouTube refuses one, so the player never notices:
  *  - an address that doesn't work at all: a new one is asked for right here;
@@ -39,7 +52,7 @@ class SongSource(private val from: DataSource, private val resolver: StreamResol
         var turn = 0
         var fromStart = spec.position == 0L && spec.length <= SHORT // LENGTH_UNSET is -1: also open-ended
         while (true) {
-            val at = resolver.resolveStreamBlocking(id, forceRefresh = turn > 0) ?: throw IOException(resolver.resting() ?: "Unable to resolve stream URL for $id")
+            val at = resolver.resolveStreamBlocking(id, forceRefresh = turn > 0) ?: throw IOException(resolver.resting() ?: "No address for this song. ${resolver.whyNot(id).orEmpty()}")
             val found = SystemClock.elapsedRealtime() - start
             try {
                 val real = spec.buildUpon().setUri(Uri.parse(at.url)).setKey("track_$id")

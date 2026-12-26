@@ -32,8 +32,8 @@ export const WEBSITE_URL = 'https://groove-studio-app.vercel.app';
 const UNCHOSEN_COLOUR = 0xff10b981;
 let apiBase = DEFAULT_API_BASE;
 export const currentApiBase = () => apiBase;
-const CLIENT_VERSION_CODE = '23';
-const CLIENT_VERSION_NAME = '6.3.0-win';
+const CLIENT_VERSION_CODE = '25';
+const CLIENT_VERSION_NAME = '6.4.1-win';
 
 /** Covers that mean something on another device: pictures on the web, and Groove's own drawn covers. */
 const sharedArt = (url?: string | null) => (url && (/^https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(url) || url.startsWith('groove-cover:')) ? url : null);

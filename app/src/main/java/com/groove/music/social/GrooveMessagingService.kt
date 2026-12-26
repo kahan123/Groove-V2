@@ -13,8 +13,9 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class GrooveMessagingService : FirebaseMessagingService() {
     @Inject lateinit var social: GrooveSocial
+    @Inject lateinit var news: NewsWatch
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.groove.music.Guard.handler)
 
     override fun onNewToken(token: String) {
         scope.launch { runCatching { social.registerPush(token) } }
@@ -23,18 +24,18 @@ class GrooveMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         GroovePush.start(this)
-        val chatPeer = data["with"] ?: data["userId"]
-        val suppressingActiveChat = GroovePush.isAppForeground &&
-            data["type"] == "message" &&
-            !chatPeer.isNullOrBlank() &&
-            chatPeer == GroovePush.currentActiveChatUserId
-        if (!suppressingActiveChat) {
-            val title = data["title"].orEmpty().ifBlank { message.notification?.title.orEmpty() }.ifBlank { "Groove" }
-            val body = data["body"].orEmpty().ifBlank { message.notification?.body.orEmpty() }
-            if (body.isNotBlank() || title != "Groove") {
-                GroovePush.show(this, title, body, data)
-            }
+        // Groove is open: its own screens show what came in, right where you are.
+        if (GroovePush.isAppForeground) {
+            GroovePush.tellScreens()
+            return
         }
-        scope.launch { runCatching { social.refreshBadges() } }
+        val title = data["title"].orEmpty().ifBlank { message.notification?.title.orEmpty() }.ifBlank { "Groove" }
+        val body = data["body"].orEmpty().ifBlank { message.notification?.body.orEmpty() }
+        val with = data["with"]
+        if (data["type"] == "message" && !with.isNullOrBlank()) {
+            GroovePush.message(this, with, data["name"].orEmpty().ifBlank { title }, body.ifBlank { "New message" }, data["at"]?.toLongOrNull() ?: System.currentTimeMillis(), answerable = data["waiting"].isNullOrBlank())
+        } else if (body.isNotBlank() || title != "Groove") GroovePush.show(this, title, body, data)
+        // Kept up to date, and not announced a second time by Groove's own look.
+        scope.launch { com.groove.music.Guard.quietly { social.syncNow(includePresence = false); news.seen() } }
     }
 }

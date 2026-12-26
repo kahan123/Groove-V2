@@ -63,7 +63,7 @@ class DownloadQueue @Inject constructor(
 
     data class Progress(val done: Int, val total: Int, val title: String)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.groove.music.Guard.handler)
     private val lock = Mutex()
     private val file = File(context.filesDir, "downloads.json")
     private var waiting: MutableList<Waiting>? = null
